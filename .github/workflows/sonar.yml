@@ -56,7 +56,7 @@ jobs:
             /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
             /d:sonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info \
             /d:sonar.python.coverage.reportPaths=scraper/coverage.xml \
-            /d:sonar.exclusions="**/Migrations/**,frontend/src/data/**,scripts/**,scraper/legacy/**" \
+            /d:sonar.exclusions="**/Migrations/**,scripts/**,scraper/legacy/**" \
             /d:sonar.coverage.exclusions="frontend/e2e/**,frontend/src/**/*.tsx,**/*.config.ts,**/*.config.js" \
             /d:sonar.qualitygate.wait=true
       - name: Build
