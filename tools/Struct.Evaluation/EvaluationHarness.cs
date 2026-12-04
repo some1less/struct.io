@@ -159,7 +159,7 @@ public sealed class EvaluationHarness
     {
         var profile = _recommendation.Profiles[purpose];
         var candidates = profile.Sequence.ToDictionary(c => c,
-            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c).ToList());
+            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.Passes(p, profile.Floors)).ToList());
         return new BuildProblem(candidates, profile, purpose, budget);
     }
 

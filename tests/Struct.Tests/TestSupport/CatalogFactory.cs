@@ -31,11 +31,11 @@ public static class CatalogFactory
 
         ComponentBuilder.New(Category.Psu, "Corsair RM750e")
             .Brand("Corsair").Price(450)
-            .Spec("Wattage", "750").Spec("Efficiency", "Gold").Spec("Modular", "Full"),
+            .Spec("Wattage", "750").Spec("Efficiency", "80+ Gold").Spec("Modular", "Full"),
 
         ComponentBuilder.New(Category.Ssd, "Samsung 990 Pro 1TB")
             .Brand("Samsung").Price(400)
-            .Spec("Capacity", "1 TB").Spec("Interface", "NVMe"),
+            .Spec("Capacity", "1000").Spec("Interface", "NVMe"),
 
         ComponentBuilder.New(Category.Case, "Fractal North ATX")
             .Brand("Fractal").Price(400)
@@ -64,7 +64,7 @@ public static class CatalogFactory
             .ToList();
         catalog.Add(ComponentBuilder.New(Category.Psu, "Corsair RM1000e")
             .Brand("Corsair").Price(700)
-            .Spec("Wattage", "1000").Spec("Efficiency", "Gold").Spec("Modular", "Full"));
+            .Spec("Wattage", "1000").Spec("Efficiency", "80+ Gold").Spec("Modular", "Full"));
         catalog.Add(ComponentBuilder.New(Category.Gpu, "NVIDIA RTX 4060")
             .Brand("NVIDIA").Price(1200)
             .Spec("VRAM", "8").Spec("CoreClock", "1830").Spec("TDP", "115").Spec("Length", "200"));
@@ -85,7 +85,7 @@ public static class CatalogFactory
             .Where(c => c.Category != Category.Gpu && c.Category != Category.Cpu && c.Category != Category.Psu)
             .ToList();
         catalog.Add(ComponentBuilder.New(Category.Psu, "Corsair RM1000e").Brand("Corsair").Price(700)
-            .Spec("Wattage", "1000").Spec("Efficiency", "Gold").Spec("Modular", "Full"));
+            .Spec("Wattage", "1000").Spec("Efficiency", "80+ Gold").Spec("Modular", "Full"));
         catalog.Add(ComponentBuilder.New(Category.Cpu, "AMD Ryzen 5 budget").Brand("AMD").Price(900)
             .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65")
             .Spec("Cores", "6").Spec("Threads", "12").Spec("BaseClock", "3.8").Spec("BoostClock", "4.6"));

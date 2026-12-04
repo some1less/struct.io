@@ -137,6 +137,48 @@ public class RecommendationEngineTests
         Assert.Equal("AMD Ryzen 7 7800X3D", result.Slots.Single(s => s.Category == "Cpu").Recommendations[0].Component.Name);
     }
 
+    private static Component Cheap(Category c, string name, params (string, string)[] specs)
+    {
+        var b = ComponentBuilder.New(c, name).Price(1);
+        foreach (var (k, v) in specs) b = b.Spec(k, v);
+        return b;
+    }
+
+    private async Task<Component> Pick(Category category, Purpose purpose, params Component[] extra)
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.AddRange(extra);
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = purpose });
+        return result.Slots.Single(s => s.Category == category.ToString()).Recommendations[0].Component is var c
+            ? catalog.Single(p => p.Name == c.Name) : null!;
+    }
+
+    [Fact]
+    public async Task Floors_RejectSmallSsd_SingleStickAndLowRam_WeakOrUnratedPsu()
+    {
+        var picked = new[]
+        {
+            await Pick(Category.Ssd, Purpose.Gaming, Cheap(Category.Ssd, "Tiny SSD", ("Capacity", "512"))),
+            await Pick(Category.Ram, Purpose.Gaming, Cheap(Category.Ram, "8GB kit", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "2"))),
+            await Pick(Category.Ram, Purpose.Gaming, Cheap(Category.Ram, "Single 32GB", ("Type", "DDR5"), ("Capacity", "32"), ("Modules", "1"))),
+            await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "No rating PSU", ("Wattage", "750"))),
+            await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "White PSU", ("Wattage", "750"), ("Efficiency", "80+ White")))
+        };
+        Assert.DoesNotContain(picked, p => p.Price == 1);
+    }
+
+    [Fact]
+    public async Task Floors_AllowBronzePsu_AndWorkDoesNotFloorRam()
+    {
+        Assert.Equal("Bronze PSU", (await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "Bronze PSU", ("Wattage", "750"), ("Efficiency", "80+ Bronze")))).Name);
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category != Category.Ram).ToList();
+        catalog.Add(Cheap(Category.Ram, "Single 8GB", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "1")));
+        var work = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Work });
+        var gaming = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
+        Assert.True(work.IsSuccess);
+        Assert.Contains(gaming.FailedSlots, f => f.Category == "Ram");
+    }
+
     [Fact]
     public async Task UpgradePass_SpendsLeftoverBudget_ToUpgradeTheGpu()
     {
