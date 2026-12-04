@@ -126,6 +126,18 @@ public class RecommendationEngineTests
     }
 
     [Fact]
+    public async Task CpuWithoutBenchmarkMatch_IsNeverRecommended()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Unmatched CPU").Price(1000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65").Spec("BoostClock", "6"));
+
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
+
+        Assert.Equal("AMD Ryzen 7 7800X3D", result.Slots.Single(s => s.Category == "Cpu").Recommendations[0].Component.Name);
+    }
+
+    [Fact]
     public async Task UpgradePass_SpendsLeftoverBudget_ToUpgradeTheGpu()
     {
         // At 9000, greedy can't afford the 4090 in the GPU slot and picks the 4060.
@@ -160,8 +172,9 @@ public class RecommendationEngineTests
         }
     }
 
-    private static Component Gpu(string name, decimal price, string length = "240") =>
-        ComponentBuilder.New(Category.Gpu, name).Price(price).Spec("TDP", "200").Spec("Length", length).Spec("VRAM", "12");
+    // TestBenchmarks ranks GPUs by VRAM; the catalog's RTX 4070 has 12 GB.
+    private static Component Gpu(string name, decimal price, string vram, string length = "240") =>
+        ComponentBuilder.New(Category.Gpu, name).Price(price).Spec("TDP", "200").Spec("Length", length).Spec("VRAM", vram);
 
     private static async Task<RecommendationResult> Recommend(IEnumerable<Component> catalog) =>
         await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
@@ -170,7 +183,7 @@ public class RecommendationEngineTests
     public async Task BetterButUnaffordablePart_IsCountedAboveChosen()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("NVIDIA RTX 4090", 20000));
+        catalog.Add(Gpu("NVIDIA RTX 4090", 20000, "24"));
 
         var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
 
@@ -183,7 +196,7 @@ public class RecommendationEngineTests
     public async Task CheaperWeakerPart_IsCounted_BelowChosen()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("NVIDIA RTX 4060", 1000));
+        catalog.Add(Gpu("NVIDIA RTX 4060", 1000, "8"));
 
         var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
 
@@ -196,7 +209,7 @@ public class RecommendationEngineTests
     public async Task IncompatibleBetterPart_IsNotCounted()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("NVIDIA RTX 4090", 2700, length: "500"));
+        catalog.Add(Gpu("NVIDIA RTX 4090", 2700, "24", length: "500"));
 
         var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
 
@@ -227,16 +240,14 @@ public class RecommendationEngineTests
     }
 
     [Fact]
-    public async Task Rank_CountsOnlyPartsScoredTheSameWay()
+    public async Task Rank_DoesNotCountAPartPassMarkDoesNotKnow()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        var benchmarked = Gpu("NVIDIA RTX 4090", 20000);
-        benchmarked.TechnicalSpecs["BenchmarkScore"] = "1";
-        catalog.Add(benchmarked);
+        catalog.Add(Gpu("NVIDIA RTX 4090 unmatched", 2000, "24"));
 
         var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
 
-        Assert.Equal(ScoreSource.Heuristic, gpu.Recommendations[0].ScoreSource);
+        Assert.Equal(ScoreSource.Benchmark, gpu.Recommendations[0].ScoreSource);
         Assert.Equal(1, gpu.OverallRank);
         Assert.Equal(1, gpu.OverallCount);
     }
@@ -245,9 +256,9 @@ public class RecommendationEngineTests
     public async Task Rank_CountsAPinnedChosenPartOnce_ByIdNotInstance()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("NVIDIA RTX 4060", 1000));
+        catalog.Add(Gpu("NVIDIA RTX 4060", 1000, "8"));
         var engine = new RecommendationEngine(new CloningRepository(new StubComponentRepository(catalog)),
-            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(), TestConfig.Recommendation);
+            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(new TestBenchmarks()), new TestBenchmarks(), TestConfig.Recommendation);
 
         var result = await engine.GenerateRecommendationAsync(
             new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [2] });

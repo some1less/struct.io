@@ -34,10 +34,11 @@ public sealed class EvaluationHarness
 
     public EvaluationHarness(IReadOnlyList<Component> catalog, RecommendationSettings recommendation,
         ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact,
-        IBenchmarkProvider? benchmarks = null)
+        IBenchmarkProvider benchmarks)
     {
         _scorer = new(new PerformanceScorer(benchmarks));
-        Catalog = catalog;
+        var unmatched = benchmarks.Unmatched(catalog).ToHashSet();
+        Catalog = catalog.Where(c => !unmatched.Contains(c.Name)).ToList();
         _recommendation = recommendation;
         _objective = objective;
         _exact = exact;

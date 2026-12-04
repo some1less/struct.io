@@ -56,7 +56,7 @@ public class DatabaseSeeder
         return await File.ReadAllTextAsync(path);
     }
 
-    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark does not know are logged (the heuristic scores them).</summary>
+    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark does not know are logged (they are never recommended).</summary>
     public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks)
     {
         var components = ParseCatalog(json).DistinctBy(c => c.Name).ToList();
@@ -64,7 +64,7 @@ public class DatabaseSeeder
         if (components.Count == 0)
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
         foreach (var name in benchmarks?.Unmatched(components) ?? [])
-            _logger.LogWarning("No PassMark match for {Name}; the heuristic scores it.", name);
+            _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", name);
         return components;
     }
 

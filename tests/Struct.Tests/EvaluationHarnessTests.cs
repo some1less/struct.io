@@ -9,7 +9,7 @@ namespace Struct.Tests;
 public class EvaluationHarnessTests
 {
     private static EvaluationHarness Harness(List<Component> catalog) =>
-        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver);
+        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks());
 
     [Fact]
     public void Grid_RunsEverySolverPerPurpose_AgainstTheExactOptimum()
@@ -55,7 +55,7 @@ public class EvaluationHarnessTests
     public void Grid_ExactPastItsTimeLimit_LeavesTheReferenceUnproven()
     {
         var harness = new EvaluationHarness(CatalogFactory.UpgradableCatalog(), TestConfig.Recommendation,
-            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero });
+            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks());
 
         var rows = harness.Grid([9000m]).ToList();
 
@@ -92,7 +92,7 @@ public class EvaluationHarnessTests
     public void CiFixture_GivesTheLiveSolverAFullBuild_AtTheSmokeAndE2eBudgets()
     {
         // smoke.sh asks for 5000 and 12000 zł per purpose; the e2e test opens Gaming at 9000 zł
-        var harness = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), CiFixture);
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture);
 
         var live = harness.Grid([5000m, 9000m, 12000m]).Where(r => r.Solver == "multistart").ToList();
 
@@ -105,7 +105,7 @@ public class EvaluationHarnessTests
     [Fact]
     public void FromRepo_LoadsTheCiFixture_ThroughTheSeederPipeline()
     {
-        var catalog = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), CiFixture).Catalog;
+        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture).Catalog;
 
         Assert.Equal(Enum.GetValues<Category>().Length, catalog.Select(c => c.Category).Distinct().Count());
     }

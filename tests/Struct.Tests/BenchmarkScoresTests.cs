@@ -29,7 +29,7 @@ public class BenchmarkScoresTests
             ["Intel Core i5-10400 @ 2.90GHz"] = 12000
         };
         var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 2080 SUPER"] = 18000 };
-        var bench = new BenchmarkScores(cpuMarks, gpuMarks);
+        var bench = new BenchmarkScores(cpuMarks, gpuMarks, cpuMarks);
 
         var strong = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
         var weak = ComponentBuilder.New(Category.Cpu, "Intel Core i5-10400").Build();

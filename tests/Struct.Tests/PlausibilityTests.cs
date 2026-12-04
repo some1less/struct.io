@@ -198,7 +198,7 @@ public class PlausibilityTests
     public void Sanity_RunsBothSolversOverTheSanityBudgets()
     {
         var result = new EvaluationHarness(CatalogFactory.FullCoherentCatalog(), TestConfig.Recommendation, TestConfig.Objective,
-            TestConfig.Compatibility, TestConfig.ExactSolver).Sanity([9000m, 12000m]);
+            TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks()).Sanity([9000m, 12000m]);
 
         Assert.Equal(2 * 3 * 2, result.BuildsChecked);
         Assert.Contains(20000m, EvaluationHarness.SanityBudgets);

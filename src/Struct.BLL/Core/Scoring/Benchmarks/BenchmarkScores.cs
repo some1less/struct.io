@@ -8,7 +8,7 @@ namespace Struct.BLL.Core.Scoring.Benchmarks;
 /// <summary>
 /// PassMark benchmark scores (CPU Mark + single-thread rating / G3D Mark) keyed by normalized model name.
 /// Matches catalog components by name (CPU) or by chip and VRAM (GPU) and returns a 0..1 ratio for
-/// <see cref="PerformanceScorer"/>. Unmatched components get null and fall back to the heuristic scorer.
+/// <see cref="PerformanceScorer"/>. Unmatched components get null.
 /// </summary>
 public class BenchmarkScores : IBenchmarkProvider
 {
@@ -96,7 +96,7 @@ public class BenchmarkScores : IBenchmarkProvider
     }
 
     public IEnumerable<string> Unmatched(IEnumerable<Component> components) =>
-        components.Where(c => c.Category == Category.Cpu && Ratio(c, BenchmarkMetric.CpuMultiThread) == null
+        components.Where(c => c.Category == Category.Cpu && (Ratio(c, BenchmarkMetric.CpuMultiThread) == null || Ratio(c, BenchmarkMetric.CpuSingleThread) == null)
                            || c.Category == Category.Gpu && Ratio(c, BenchmarkMetric.Gpu) == null).Select(c => c.Name);
 
     private static double Max(Dictionary<string, double> map) => map.Count == 0 ? 0 : map.Values.Max();
