@@ -6,7 +6,7 @@ namespace Struct.BLL.Core.Recommendation;
 
 /// <summary>
 /// Runs the inner solver on the whole problem, then once per platform (board socket + memory type, from the board
-/// candidates) with CPU, board and RAM restricted to it, and keeps the best by (filled slots, objective).
+/// candidates) with CPU, board and RAM restricted to it, and keeps the best by (filled slots, objective, lower price).
 /// Greedy commits to a platform with its first picks and local search changes at most two slots at a time, so it
 /// cannot move CPU, board and RAM together. The unrestricted run goes first and ties keep it: never worse than inner.
 /// </summary>
@@ -34,8 +34,9 @@ public class MultiStartSolver : IBuildSolver
         return best;
     }
 
-    private (int Filled, double Objective) Rank(BuildSolution solution, BuildProblem problem) =>
-        (solution.Build.Components.Count(), _objective.Evaluate(solution.Build, problem.Profile.Weights, problem.Purpose));
+    private (int Filled, double Objective, decimal NegPrice) Rank(BuildSolution solution, BuildProblem problem) =>
+        (solution.Build.Components.Count(), _objective.Evaluate(solution.Build, problem.Profile.Weights, problem.Purpose),
+            -solution.Build.Components.Sum(c => c.Price));
 
     // A part without the spec stays only in the unrestricted run.
     private static IEnumerable<(string Socket, string RamType)> Platforms(BuildProblem problem) =>

@@ -78,7 +78,8 @@ public class GreedyLocalSearchSolver : IBuildSolver
             foreach (var part in move) trial.Assign(part);
             int filled = move.Count(part => build[part.Category] == null);
             double delta = _objective.Evaluate(trial, weights, problem.Purpose) - current;
-            if (filled == 0 && delta <= 0) continue;
+            // Equal objective at a lower cost counts: (objective, -cost) still rises with every move, so the loop ends.
+            if (filled == 0 && (delta < 0 || (delta == 0 && extra >= 0))) continue;
 
             // A fill is judged by what it does to the objective: "free" would favour the repair that saves the most money.
             var rank = filled > 0 ? (filled, 0, delta) : (0, extra <= 0 ? 1 : 0, extra <= 0 ? delta : delta / (double)extra);

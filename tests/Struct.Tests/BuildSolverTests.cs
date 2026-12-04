@@ -412,4 +412,75 @@ public class BuildSolverTests
         Assert.Equal(problem.Profile.Sequence.Select(c => c.ToString()), solution.FailedSlots.Select(f => f.Category));
         Assert.Equal(100m * (decimal)problem.Profile.Weights[Category.Gpu], solution.AllocatedBudgets[Category.Gpu]);
     }
+
+    // Only the CPU and GPU score; a pricey PSU sits first in the list so list order cannot pick the cheap one.
+    private static (List<Component> Catalog, FixedScorer Scorer) UnscoredPsuCatalog()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Insert(0, ComponentBuilder.New(Category.Psu, "Pricey PSU 850").Price(900)
+            .Spec("Wattage", "850").Spec("Efficiency", "Gold").Spec("Modular", "Full"));
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "NVIDIA RTX 4080").Price(3100)
+            .Spec("VRAM", "16").Spec("TDP", "250").Spec("Length", "260"));
+        var scores = new Dictionary<string, double>
+        {
+            ["AMD Ryzen 7 7800X3D"] = 0.8, ["NVIDIA RTX 4070"] = 0.5, ["NVIDIA RTX 4080"] = 0.8
+        };
+        return (catalog, new FixedScorer(scores));
+    }
+
+    [Fact]
+    public void Greedy_OnEqualScore_PicksTheCheapestCompatiblePart()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var solution = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility), scorer, TestConfig.Recommendation)
+            .Solve(Engines.Problem(catalog, 12000m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+    }
+
+    [Fact]
+    public void Exact_TopK_KeepsTheCheapestPart_WhenScoresTie()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var exact = new ExactBuildSolver(new CompatibilityEngine(TestConfig.Compatibility),
+            new BuildObjective(scorer, TestConfig.Objective), scorer, TestConfig.ExactSolver with { TopKPerCategory = 1 });
+
+        var solution = exact.Solve(Engines.Problem(catalog, 12000m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+    }
+
+    [Fact]
+    public void MultiStart_OnEqualObjective_PrefersTheCheaperBuild()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var problem = Engines.Problem(catalog, 12000m);
+        var pricey = problem.Candidates[Category.Psu].Where(p => p.Price > 800).ToList();
+        var dear = Engines.GreedyLocalSearch(scorer).Solve(problem with
+        {
+            Candidates = problem.Candidates.ToDictionary(c => c.Key, c => c.Key == Category.Psu ? pricey : c.Value)
+        });
+        var cheap = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        var chosen = new MultiStartSolver(new SequenceSolver(dear, cheap), new BuildObjective(scorer, TestConfig.Objective))
+            .Solve(problem);
+
+        Assert.Same(cheap, chosen);
+    }
+
+    [Fact]
+    public void LocalSearch_FreesMoneyFromAnUnscoredSlot_ForAScoredUpgrade()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var solution = Engines.GreedyLocalSearch(scorer).Solve(Engines.Problem(catalog, 7800m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+        Assert.Equal("NVIDIA RTX 4080", solution.Build.Gpu!.Name);
+    }
+
+    private sealed class SequenceSolver(params BuildSolution[] solutions) : IBuildSolver
+    {
+        private int _i;
+        public BuildSolution Solve(BuildProblem problem) => solutions[_i++ % solutions.Length];
+    }
 }
