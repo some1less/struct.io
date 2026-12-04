@@ -1,11 +1,15 @@
-using System.Globalization;
 using Struct.DAL.Models;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Core.Specs;
 
 namespace Struct.BLL.Core.Scoring;
 
 public class PerformanceScorer : IPerformanceScorer
 {
+    private readonly IBenchmarkProvider? _benchmarks;
+
+    public PerformanceScorer(IBenchmarkProvider? benchmarks = null) => _benchmarks = benchmarks;
+
     public double CalculateScore(Component component, Purpose purpose = Purpose.Gaming)
     {
         if (component.TechnicalSpecs == null) return 0.0;
@@ -17,8 +21,8 @@ public class PerformanceScorer : IPerformanceScorer
 
         return component.Category switch
         {
-            Category.Cpu => ScoreCpu(component.TechnicalSpecs, lowerName, isWork),
-            Category.Gpu => ScoreGpu(component.TechnicalSpecs, lowerName, isWork),
+            Category.Cpu => ScoreCpu(component, lowerName, isWork),
+            Category.Gpu => ScoreGpu(component, lowerName, isWork),
             Category.Motherboard => ScoreMotherboard(component.TechnicalSpecs, lowerName),
             Category.Ram => ScoreRam(component.TechnicalSpecs, lowerName, isWork),
             Category.Psu => ScorePsu(component.TechnicalSpecs, lowerName),
@@ -42,20 +46,22 @@ public class PerformanceScorer : IPerformanceScorer
     };
 
     // Games and office apps lean on per-core speed, Work (render/compile) on all cores; the GPU has one score.
-    private static bool TryBenchmark(Component component, bool isWork, out double score)
+    private bool TryBenchmark(Component component, bool isWork, out double score)
     {
-        score = 0;
-        string? spec = component.Category switch
+        BenchmarkMetric? metric = component.Category switch
         {
-            Category.Cpu => isWork ? Spec.BenchmarkScore : Spec.SingleThreadScore,
-            Category.Gpu => Spec.BenchmarkScore,
+            Category.Cpu => isWork ? BenchmarkMetric.CpuMultiThread : BenchmarkMetric.CpuSingleThread,
+            Category.Gpu => BenchmarkMetric.Gpu,
             _ => null
         };
-        return spec != null && component.TechnicalSpecs != null && TryBenchmarkScore(component.TechnicalSpecs, spec, out score);
+        double? ratio = metric is { } m ? _benchmarks?.Ratio(component, m) : null;
+        score = ratio ?? 0;
+        return ratio.HasValue;
     }
 
-    private static double ScoreCpu(Dictionary<string, string> specs, string name, bool isWork)
+    private static double ScoreCpu(Component component, string name, bool isWork)
     {
+        var specs = component.TechnicalSpecs;
         double cores = SpecReader.GetNumber(specs, Spec.Cores, 4);
         double threads = SpecReader.GetNumber(specs, Spec.Threads, 4);
         double baseClock = SpecReader.GetNumber(specs, Spec.BaseClock, 3.0);
@@ -92,8 +98,9 @@ public class PerformanceScorer : IPerformanceScorer
         return Normalize(rawScore, 100, maxScore);
     }
 
-    private static double ScoreGpu(Dictionary<string, string> specs, string name, bool isWork)
+    private static double ScoreGpu(Component component, string name, bool isWork)
     {
+        var specs = component.TechnicalSpecs;
         double vram = SpecReader.GetNumber(specs, Spec.Vram, 4);
         if (vram == 0) vram = 4; // Fallback for strict minimum VRAM
         double coreClock = Math.Min(SpecReader.GetNumber(specs, Spec.CoreClock, 1000), 3000);
@@ -243,20 +250,6 @@ public class PerformanceScorer : IPerformanceScorer
     /// CPU↔GPU balance check, which compares the tiers people see; the objective sums the linear score.
     /// </summary>
     public static double Display(double score) => Math.Sqrt(score);
-
-    // Benchmark-backed score: a pre-normalized 0..1 PassMark ratio stored at seed time.
-    private static bool TryBenchmarkScore(Dictionary<string, string> specs, string spec, out double score)
-    {
-        score = 0;
-        if (specs.TryGetValue(spec, out var raw) &&
-            double.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var ratio) &&
-            double.IsFinite(ratio))
-        {
-            score = Math.Clamp(ratio, 0.0, 1.0);
-            return true;
-        }
-        return false;
-    }
 
     // Linear 0..1 position between the heuristic's floor and ceiling.
     private static double Normalize(double value, double min, double max) =>

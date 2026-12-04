@@ -5,6 +5,7 @@ using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Specs;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Models;
 
 namespace Struct.Evaluation;
@@ -29,11 +30,13 @@ public sealed class EvaluationHarness
     private readonly ExactSolverSettings _exact;
     private readonly CompatibilityEngine _compatibility;
     // One cache for the objective and every solver, so all of them see identical scores.
-    private readonly CachingScorer _scorer = new(new PerformanceScorer());
+    private readonly CachingScorer _scorer;
 
     public EvaluationHarness(IReadOnlyList<Component> catalog, RecommendationSettings recommendation,
-        ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact)
+        ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact,
+        IBenchmarkProvider? benchmarks = null)
     {
+        _scorer = new(new PerformanceScorer(benchmarks));
         Catalog = catalog;
         _recommendation = recommendation;
         _objective = objective;

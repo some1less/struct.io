@@ -1,5 +1,6 @@
 using Struct.BLL.Core;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Models;
 using Struct.Tests.TestSupport;
 
@@ -97,39 +98,47 @@ public class PerformanceScorerTests
         Assert.Equal(0.0, _scorer.CalculateScore(gt1030, Purpose.Gaming), precision: 6);
     }
 
-    // ---- Benchmark-backed scoring (Phase 3a part 2) ----
+    // ---- Benchmark-backed scoring ----
+
+    private sealed class FakeBenchmarks(Dictionary<BenchmarkMetric, double> ratios) : IBenchmarkProvider
+    {
+        public double? Ratio(Component component, BenchmarkMetric metric) =>
+            ratios.TryGetValue(metric, out var r) ? r : null;
+
+        public IEnumerable<string> Unmatched(IEnumerable<Component> components) => [];
+    }
 
     [Fact]
-    public void Cpu_WithBenchmarkScores_Work_UsesMultiThread_GamingAndOffice_UseSingleThread()
+    public void Cpu_WithBenchmarks_Work_UsesMultiThread_GamingAndOffice_UseSingleThread()
     {
-        // Both are pre-normalized 0..1 ratios, scored as they are; √ is applied only for display.
-        Component c = ComponentBuilder.New(Category.Cpu, "anything")
-            .Spec("BenchmarkScore", "0.25").Spec("SingleThreadScore", "0.81");
-        Assert.Equal(0.25, _scorer.CalculateScore(c, Purpose.Work), precision: 6);
-        Assert.Equal(0.81, _scorer.CalculateScore(c, Purpose.Gaming), precision: 6);
-        Assert.Equal(0.81, _scorer.CalculateScore(c, Purpose.Office), precision: 6);
+        // Both are 0..1 ratios, scored as they are; √ is applied only for display.
+        var scorer = new PerformanceScorer(new FakeBenchmarks(new()
+            { [BenchmarkMetric.CpuMultiThread] = 0.25, [BenchmarkMetric.CpuSingleThread] = 0.81 }));
+        Component c = ComponentBuilder.New(Category.Cpu, "anything");
+        Assert.Equal(0.25, scorer.CalculateScore(c, Purpose.Work), precision: 6);
+        Assert.Equal(0.81, scorer.CalculateScore(c, Purpose.Gaming), precision: 6);
+        Assert.Equal(0.81, scorer.CalculateScore(c, Purpose.Office), precision: 6);
         Assert.Equal(0.9, PerformanceScorer.Display(0.81), precision: 6);
     }
 
     [Fact]
-    public void Cpu_Gaming_WithoutSingleThreadScore_IgnoresMultiThread_FallsBackToHeuristic()
+    public void Cpu_Gaming_WithoutSingleThreadRatio_IgnoresMultiThread_FallsBackToHeuristic()
     {
-        var c = X3dCpu();
-        c.TechnicalSpecs["BenchmarkScore"] = "0.01";
-        Assert.Equal(_scorer.CalculateScore(X3dCpu(), Purpose.Gaming), _scorer.CalculateScore(c, Purpose.Gaming), precision: 6);
+        var scorer = new PerformanceScorer(new FakeBenchmarks(new() { [BenchmarkMetric.CpuMultiThread] = 0.01 }));
+        Assert.Equal(_scorer.CalculateScore(X3dCpu(), Purpose.Gaming), scorer.CalculateScore(X3dCpu(), Purpose.Gaming), precision: 6);
     }
 
     [Fact]
-    public void Gpu_WithBenchmarkScore_UsesIt_OverHeuristic()
+    public void Gpu_WithBenchmarkRatio_UsesIt_OverHeuristic()
     {
-        Component c = ComponentBuilder.New(Category.Gpu, "anything").Spec("BenchmarkScore", "1");
-        Assert.Equal(1.0, _scorer.CalculateScore(c, Purpose.Gaming), precision: 6); // sqrt(1)
+        var scorer = new PerformanceScorer(new FakeBenchmarks(new() { [BenchmarkMetric.Gpu] = 1 }));
+        Component c = ComponentBuilder.New(Category.Gpu, "anything");
+        Assert.Equal(1.0, scorer.CalculateScore(c, Purpose.Gaming), precision: 6);
     }
 
     [Fact]
-    public void Cpu_WithoutBenchmarkScore_FallsBackToHeuristic()
+    public void Cpu_WithoutBenchmarks_FallsBackToHeuristic()
     {
-        // No BenchmarkScore spec ⇒ heuristic path still runs (purpose-aware, non-zero).
         Assert.True(_scorer.CalculateScore(X3dCpu(), Purpose.Gaming) > 0);
     }
 

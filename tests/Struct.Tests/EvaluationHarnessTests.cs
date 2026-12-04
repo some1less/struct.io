@@ -108,7 +108,6 @@ public class EvaluationHarnessTests
         var catalog = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), CiFixture).Catalog;
 
         Assert.Equal(Enum.GetValues<Category>().Length, catalog.Select(c => c.Category).Distinct().Count());
-        Assert.Contains(catalog, c => c.TechnicalSpecs.ContainsKey(Spec.BenchmarkScore));
     }
 
     [Fact]

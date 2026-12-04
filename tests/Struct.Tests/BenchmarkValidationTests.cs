@@ -29,16 +29,15 @@ public class BenchmarkValidationTests
             Path.Combine(seedDir, "benchmarks", "GPU_benchmarks_v7.csv"));
 
         var scorer = new PerformanceScorer();
-        // Heuristic scores BEFORE enrichment (no benchmark specs ⇒ heuristic path).
+        // No provider ⇒ heuristic path.
         var gaming = components.ToDictionary(c => c, c => scorer.CalculateScore(c, Purpose.Gaming));
         var work = components.ToDictionary(c => c, c => scorer.CalculateScore(c, Purpose.Work));
-        bench.Enrich(components);
 
         // Each purpose is checked against the benchmark it is scored by: Gaming caps cores at 8 on purpose,
         // so against multi-thread CPU Mark the 14 Threadrippers alone would sink rho.
-        double rhoCpuWork = SpearmanForCategory(components, work, Category.Cpu, Spec.BenchmarkScore, out int nWork);
-        double rhoCpuGaming = SpearmanForCategory(components, gaming, Category.Cpu, Spec.SingleThreadScore, out int nGaming);
-        double rhoGpu = SpearmanForCategory(components, gaming, Category.Gpu, Spec.BenchmarkScore, out int nGpu);
+        double rhoCpuWork = SpearmanForCategory(components, work, Category.Cpu, c => bench.Ratio(c, BenchmarkMetric.CpuMultiThread), out int nWork);
+        double rhoCpuGaming = SpearmanForCategory(components, gaming, Category.Cpu, c => bench.Ratio(c, BenchmarkMetric.CpuSingleThread), out int nGaming);
+        double rhoGpu = SpearmanForCategory(components, gaming, Category.Gpu, c => bench.Ratio(c, BenchmarkMetric.Gpu), out int nGpu);
 
         _out.WriteLine($"CPU Work vs CPU Mark: matched {nWork}, Spearman rho = {rhoCpuWork:F3}");
         _out.WriteLine($"CPU Gaming vs single-thread: matched {nGaming}, Spearman rho = {rhoCpuGaming:F3}");
@@ -51,16 +50,14 @@ public class BenchmarkValidationTests
     }
 
     private static double SpearmanForCategory(
-        List<Component> components, Dictionary<Component, double> heuristic, Category category, string spec, out int n)
+        List<Component> components, Dictionary<Component, double> heuristic, Category category, Func<Component, double?> ratio, out int n)
     {
-        var matched = components
-            .Where(c => c.Category == category && c.TechnicalSpecs.ContainsKey(spec))
-            .ToList();
+        var matched = components.Where(c => c.Category == category && ratio(c).HasValue).ToList();
         n = matched.Count;
         if (n < 3) return 0;
 
         var h = matched.Select(c => heuristic[c]).ToArray();
-        var b = matched.Select(c => double.Parse(c.TechnicalSpecs[spec], CultureInfo.InvariantCulture)).ToArray();
+        var b = matched.Select(c => ratio(c)!.Value).ToArray();
         return Spearman(h, b);
     }
 

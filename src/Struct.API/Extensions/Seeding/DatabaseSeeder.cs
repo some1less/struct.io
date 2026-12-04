@@ -28,7 +28,7 @@ public class DatabaseSeeder
         _logger = logger;
     }
 
-    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, BenchmarkScores? benchmarks = null)
+    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null)
     {
         // Never delete here: BuildComponent → Component cascades, so a reseed would wipe every SavedBuild.
         if (_context.Components.Any()) return;
@@ -56,14 +56,15 @@ public class DatabaseSeeder
         return await File.ReadAllTextAsync(path);
     }
 
-    /// <summary>Parsed, de-duplicated by name, PassMark-enriched (the heuristic scores unmatched parts): what gets seeded.</summary>
-    public List<Component> PrepareCatalog(string json, BenchmarkScores? benchmarks)
+    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark does not know are logged (the heuristic scores them).</summary>
+    public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks)
     {
         var components = ParseCatalog(json).DistinctBy(c => c.Name).ToList();
         // An API that starts on an empty catalog looks healthy and then fails every recommendation.
         if (components.Count == 0)
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
-        benchmarks?.Enrich(components);
+        foreach (var name in benchmarks?.Unmatched(components) ?? [])
+            _logger.LogWarning("No PassMark match for {Name}; the heuristic scores it.", name);
         return components;
     }
 

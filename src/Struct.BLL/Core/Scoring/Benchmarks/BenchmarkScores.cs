@@ -7,11 +7,10 @@ namespace Struct.BLL.Core.Scoring.Benchmarks;
 
 /// <summary>
 /// PassMark benchmark scores (CPU Mark + single-thread rating / G3D Mark) keyed by normalized model name.
-/// Matches catalog components by name (CPU) or by the chip in parentheses (GPU), and enriches each matched
-/// component with per-category 0..1 <c>BenchmarkScore</c> / <c>SingleThreadScore</c> specs consumed by
-/// <see cref="PerformanceScorer"/>. Unmatched components are left untouched and fall back to the heuristic scorer.
+/// Matches catalog components by name (CPU) or by chip and VRAM (GPU) and returns a 0..1 ratio for
+/// <see cref="PerformanceScorer"/>. Unmatched components get null and fall back to the heuristic scorer.
 /// </summary>
-public class BenchmarkScores
+public class BenchmarkScores : IBenchmarkProvider
 {
 
     private readonly Dictionary<string, double> _cpu;
@@ -64,7 +63,7 @@ public class BenchmarkScores
         return map;
     }
 
-    /// <summary>lowercase, drop "@ x.xxGHz" clock suffix, strip (R)/(TM), collapse non-alphanumerics.</summary>
+    /// <summary>lowercase, drop "@ x.xxGHz" clock suffix, strip (R)/(TM), collapse non-alphanumerics, drop "N-Core".</summary>
     public static string Normalize(string s)
     {
         s = s.ToLowerInvariant();
@@ -72,6 +71,8 @@ public class BenchmarkScores
         if (at >= 0) s = s[..at];
         s = s.Replace("(r)", " ").Replace("(tm)", " ").Replace("™", " ").Replace("®", " ");
         s = Regex.Replace(s, "[^a-z0-9]+", " ");
+        // PassMark adds "24-Cores" and "Pentium Gold" where shops do not.
+        s = Regex.Replace(s, "\\b\\d+ cores?\\b", " ").Replace("pentium gold", "pentium");
         return Regex.Replace(s, "\\s+", " ").Trim();
     }
 
@@ -82,26 +83,40 @@ public class BenchmarkScores
         return m.Success ? m.Groups[1].Value : name;
     }
 
-    /// <summary>
-    /// Writes a per-category 0..1 <see cref="Spec.BenchmarkScore"/> (raw mark ÷ the reference part's mark, or ÷ the best
-    /// matched mark in that category when no references are fixed)
-    /// onto every matched CPU/GPU component. Components with no match are left unchanged.
-    /// </summary>
-    public void Enrich(IReadOnlyList<Component> components)
+    public double? Ratio(Component component, BenchmarkMetric metric)
     {
-        EnrichCategory(components, Category.Cpu, Spec.BenchmarkScore, _cpuReference, c => MatchMark(_cpu, _cpuKeys, c.Name));
-        EnrichCategory(components, Category.Cpu, Spec.SingleThreadScore, _cpuSingleReference, c => MatchMark(_cpuSingle, _cpuSingleKeys, c.Name));
-        EnrichCategory(components, Category.Gpu, Spec.BenchmarkScore, _gpuReference, c =>
+        var (mark, reference) = metric switch
         {
-            // New catalogs carry the chip in the Chipset spec (names are full board-partner strings
-            // with no parentheses); older catalogs put it in parentheses in the name. Prefer the spec.
-            if (c.TechnicalSpecs.TryGetValue(Spec.Chipset, out var chip) && !string.IsNullOrWhiteSpace(chip))
+            BenchmarkMetric.CpuMultiThread => (MatchMark(_cpu, _cpuKeys, component.Name), _cpuReference ?? Max(_cpu)),
+            BenchmarkMetric.CpuSingleThread => (MatchMark(_cpuSingle, _cpuSingleKeys, component.Name), _cpuSingleReference ?? Max(_cpuSingle)),
+            _ => (GpuMark(component), _gpuReference ?? Max(_gpu))
+        };
+        // A part above the reference caps at 1: the scale stays fixed until the reference is moved on purpose.
+        return mark.HasValue && reference > 0 ? Math.Min(mark.Value / reference, 1.0) : null;
+    }
+
+    public IEnumerable<string> Unmatched(IEnumerable<Component> components) =>
+        components.Where(c => c.Category == Category.Cpu && Ratio(c, BenchmarkMetric.CpuMultiThread) == null
+                           || c.Category == Category.Gpu && Ratio(c, BenchmarkMetric.Gpu) == null).Select(c => c.Name);
+
+    private static double Max(Dictionary<string, double> map) => map.Count == 0 ? 0 : map.Values.Max();
+
+    private double? GpuMark(Component c)
+    {
+        // New catalogs carry the chip in the Chipset spec (names are full board-partner strings
+        // with no parentheses); older catalogs put it in parentheses in the name. Prefer the spec.
+        if (c.TechnicalSpecs.TryGetValue(Spec.Chipset, out var chip) && !string.IsNullOrWhiteSpace(chip))
+        {
+            // PassMark lists the same chip per VRAM size (RTX 3050 6GB vs 8GB), so the size decides first.
+            if (c.TechnicalSpecs.TryGetValue(Spec.Vram, out var vram) && int.TryParse(vram, out var gb))
             {
-                var bySpec = MatchMark(_gpu, _gpuKeys, chip);
-                if (bySpec.HasValue) return bySpec;
+                var byVram = MatchMark(_gpu, _gpuKeys, $"{chip} {gb}GB");
+                if (byVram.HasValue) return byVram;
             }
-            return MatchMark(_gpu, _gpuKeys, ExtractGpuChip(c.Name));
-        });
+            var bySpec = MatchMark(_gpu, _gpuKeys, chip);
+            if (bySpec.HasValue) return bySpec;
+        }
+        return MatchMark(_gpu, _gpuKeys, ExtractGpuChip(c.Name));
     }
 
     /// <summary>
@@ -120,25 +135,6 @@ public class BenchmarkScores
             if (padded.Contains(" " + key + " "))
                 return map[key];
         return null;
-    }
-
-    private static void EnrichCategory(IReadOnlyList<Component> components, Category category, string spec,
-        double? reference, Func<Component, double?> lookup)
-    {
-        var matched = new List<(Component component, double mark)>();
-        foreach (var c in components.Where(c => c.Category == category))
-        {
-            var mark = lookup(c);
-            if (mark.HasValue) matched.Add((c, mark.Value));
-        }
-        if (matched.Count == 0) return;
-
-        double max = reference ?? matched.Max(m => m.mark);
-        if (max <= 0) return;
-
-        // A part above the reference caps at 1: the scale stays fixed until the reference is moved on purpose.
-        foreach (var (component, mark) in matched)
-            component.TechnicalSpecs[spec] = Math.Min(mark / max, 1.0).ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>Loads the two PassMark CSVs (cpuName,cpuMark,threadMark / gpuName,G3Dmark).</summary>
