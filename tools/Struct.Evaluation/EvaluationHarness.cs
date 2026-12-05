@@ -22,6 +22,8 @@ public sealed class EvaluationHarness
     // Named before any solver ran on them, so the grid has cells no design choice was tuned on.
     public static readonly decimal[] HeldOutBudgets = [3500, 6500, 11000];
     public static readonly decimal[] SanityBudgets = [.. Budgets.Concat(HeldOutBudgets), 20000, 25000];
+    // 3000…15375 zł in 125 zł steps: 100 budgets × 3 purposes = 300 cells, and every design and held-out budget is one of them.
+    public static readonly decimal[] GridBudgets = Enumerable.Range(0, 100).Select(k => 3000m + 125 * k).ToArray();
     public static readonly int[] TopKs = [10, 20, 40, AllCandidates];
     public static readonly double[] Lambdas = [0, 0.25, 0.5, 1.0];
 
@@ -73,7 +75,7 @@ public sealed class EvaluationHarness
     {
         WarmUp();
         Directory.CreateDirectory(outputDir);
-        var grid = Grid(Budgets.Concat(HeldOutBudgets).Order()).ToList();
+        var grid = Grid(GridBudgets).ToList();
         Write(Path.Combine(outputDir, "grid.csv"), grid);
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
