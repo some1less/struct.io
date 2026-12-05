@@ -1,4 +1,5 @@
 using Mapster;
+using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.DTOs;
@@ -11,14 +12,16 @@ namespace Struct.BLL.Core.Recommendation;
 public class RecommendationEngine : IRecommendationEngine
 {
     private readonly IComponentRepository _repository;
+    private readonly ICompatibilityEngine _compatibility;
     private readonly IBuildSolver _solver;
     private readonly IPerformanceScorer _scorer;
     private readonly RecommendationSettings _settings;
 
-    public RecommendationEngine(IComponentRepository repository, IBuildSolver solver, IPerformanceScorer scorer,
+    public RecommendationEngine(IComponentRepository repository, ICompatibilityEngine compatibility, IBuildSolver solver, IPerformanceScorer scorer,
         RecommendationSettings settings)
     {
         _repository = repository;
+        _compatibility = compatibility;
         _solver = solver;
         _scorer = scorer;
         _settings = settings;
@@ -33,7 +36,8 @@ public class RecommendationEngine : IRecommendationEngine
         foreach (var category in profile.Sequence)
             candidates[category] = (await _repository.GetByCategoryAsync(category, 1, 5000)).ToList();
 
-        var solution = _solver.Solve(new BuildProblem(candidates, profile, purpose, request.Budget));
+        var pinned = await LoadPinnedAsync(request);
+        var solution = _solver.Solve(new BuildProblem(candidates, profile, purpose, request.Budget) { Pinned = pinned });
 
         var result = new RecommendationResult
         {
@@ -52,6 +56,7 @@ public class RecommendationEngine : IRecommendationEngine
             result.Slots.Add(new SlotRecommendation
             {
                 Category = category.ToString(),
+                IsPinned = pinned.Contains(chosen),
                 AllocatedBudget = Math.Round(solution.AllocatedBudgets[category], 2, MidpointRounding.AwayFromZero),
                 PriceShare = solution.TotalPrice == 0 ? 0 : Math.Round(chosen.Price / solution.TotalPrice, 3, MidpointRounding.AwayFromZero),
                 Recommendations = new List<RankedComponent>
@@ -71,5 +76,27 @@ public class RecommendationEngine : IRecommendationEngine
             : $"Incomplete build: could not fill {string.Join(", ", result.FailedSlots.Select(f => f.Category))}.";
 
         return result;
+    }
+
+    private async Task<List<Component>> LoadPinnedAsync(RecommendationRequest request)
+    {
+        var pinned = new List<Component>();
+        var build = new BuildContext();
+        foreach (var id in request.PinnedComponentIds.Distinct())
+        {
+            var part = await _repository.GetByIdAsync(id)
+                       ?? throw new InvalidPinnedPartsException($"Pinned component {id} does not exist.");
+            if (build[part.Category] != null)
+                throw new InvalidPinnedPartsException($"Two pinned parts compete for the {BuildContext.SlotOf(part.Category)} slot.");
+            var check = _compatibility.CheckCompatibility(build, part);
+            if (!check.IsCompatible)
+                throw new InvalidPinnedPartsException($"Pinned parts are not compatible: {string.Join(" ", check.Violations)}");
+            build.Assign(part);
+            pinned.Add(part);
+        }
+
+        if (pinned.Sum(p => p.Price) > request.Budget)
+            throw new InvalidPinnedPartsException($"Pinned parts cost more than the {request.Budget:F2} PLN budget.");
+        return pinned;
     }
 }

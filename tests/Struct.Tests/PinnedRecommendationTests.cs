@@ -1,0 +1,109 @@
+using Microsoft.AspNetCore.Mvc;
+using Struct.API.Controllers;
+using Struct.BLL.Core;
+using Struct.BLL.Core.Recommendation;
+using Struct.BLL.Core.Recommendation.Models;
+using Struct.DAL.Models;
+using Struct.Tests.TestSupport;
+
+namespace Struct.Tests;
+
+public class PinnedRecommendationTests
+{
+    // Ids follow catalog order: Cpu 1, Gpu 2, Motherboard 3, Ram 4, Psu 5, Ssd 6, Case 7, Cooler 8, then the extras.
+    private const int Gpu = 2, Motherboard = 3, Ssd = 6;
+
+    private static Task<RecommendationResult> Recommend(List<Component> catalog, decimal budget, params int[] pinned) =>
+        Engines.Recommendation(catalog).GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = budget, PinnedComponentIds = pinned });
+
+    [Fact]
+    public async Task PinnedGpu_IsInTheResult_MarkedPinned_AtItsPrice()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 12000, Gpu);
+
+        Assert.True(result.IsSuccess, result.Message);
+        var gpu = result.Slots.Single(s => s.Category == "Gpu");
+        Assert.True(gpu.IsPinned);
+        Assert.Equal(2600m, gpu.AllocatedBudget);
+        Assert.Equal("NVIDIA RTX 4070", gpu.Recommendations.Single().Component.Name);
+        Assert.All(result.Slots.Where(s => s.Category != "Gpu"), s => Assert.False(s.IsPinned));
+    }
+
+    [Fact]
+    public async Task NoPins_MarksNothingPinned()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 12000);
+
+        Assert.All(result.Slots, s => Assert.False(s.IsPinned));
+    }
+
+    [Fact]
+    public async Task UnknownId_IsRejected()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
+            Recommend(CatalogFactory.FullCoherentCatalog(), 12000, 999));
+
+        Assert.Contains("999", ex.Message);
+    }
+
+    [Fact]
+    public async Task TwoPinsInOneSlot_AreRejected_AndAHddSharesTheSsdSlot()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Hdd, "Seagate Barracuda 2TB").Price(300).Spec("Capacity", "2 TB"));
+
+        await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, Ssd, 9));
+    }
+
+    [Fact]
+    public async Task PinsPricierThanTheBudget_AreRejected()
+    {
+        await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
+            Recommend(CatalogFactory.FullCoherentCatalog(), 3000, Gpu, Motherboard));
+    }
+
+    [Fact]
+    public async Task PinsThatDoNotFitEachOther_AreRejected()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Intel Core i5 LGA1700").Price(900)
+            .Spec("Socket", "LGA1700").Spec("MemoryType", "DDR5").Spec("TDP", "65"));
+
+        var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, 9, Motherboard));
+
+        Assert.Contains("socket", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PinsThatLeaveTooLittleForTheRest_GiveAPartialBuildWithThePin()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 5000, Gpu);
+
+        Assert.False(result.IsSuccess);
+        Assert.NotEmpty(result.FailedSlots);
+        Assert.True(result.Slots.Single(s => s.Category == "Gpu").IsPinned);
+    }
+}
+
+public class PinnedRecommendationControllerTests
+{
+    private static AlgorithmsController Controller() => new(
+        Engines.Recommendation(CatalogFactory.FullCoherentCatalog()), null!, null!, TestConfig.Recommendation);
+
+    [Fact]
+    public async Task InvalidPins_Answer400WithTheMessage()
+    {
+        var response = await Controller().Recommend(new RecommendationRequest { Budget = 12000, PinnedComponentIds = [999] });
+
+        Assert.IsType<BadRequestObjectResult>(response);
+    }
+
+    [Fact]
+    public async Task ValidPins_Answer200()
+    {
+        var response = await Controller().Recommend(new RecommendationRequest { Budget = 12000, PinnedComponentIds = [2] });
+
+        Assert.IsType<OkObjectResult>(response);
+    }
+}

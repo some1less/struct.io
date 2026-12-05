@@ -37,7 +37,15 @@ public class AlgorithmsController : ControllerBase
                 new { Message = $"Budget is too low. Minimum budget for a valid PC build is {_settings.MinBudget} PLN." });
         }
 
-        var result = await _recommendationEngine.GenerateRecommendationAsync(request);
+        RecommendationResult result;
+        try
+        {
+            result = await _recommendationEngine.GenerateRecommendationAsync(request);
+        }
+        catch (InvalidPinnedPartsException ex)
+        {
+            return BadRequest(new { ex.Message });
+        }
 
         if (!result.IsSuccess)
         {
