@@ -55,8 +55,16 @@ export const STATUS_LABEL: Record<BottleneckStatus, string> = {
 }
 
 export const STATUS_BLURB: Record<BottleneckStatus, string> = {
-  balanced: 'CPU and GPU are well-matched — neither holds the other back.',
-  'cpu-bound': 'The GPU outclasses the CPU; the processor may limit frame rates.',
-  'gpu-bound': 'The CPU outclasses the GPU; the graphics card is the limiting factor.',
-  unknown: 'A CPU and GPU are both required to assess balance.',
+  balanced: 'Processor and graphics card are a good match. Neither holds the other back.',
+  'cpu-bound': 'The graphics card is much stronger than the processor. In games, the processor will hold it back.',
+  'gpu-bound': 'The processor is much stronger than the graphics card. In games, the graphics card will set the speed.',
+  unknown: 'We need both a processor and a graphics card to judge the balance.',
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+
+// Percent along the balance meter: 50 = equal, the middle third (±threshold) is the balanced zone,
+// right = the CPU outclasses the GPU (gpu-bound), left = cpu-bound.
+export function balancePosition(cpuScore: number, gpuScore: number, threshold: number): number {
+  return clamp(50 + ((cpuScore - gpuScore) / (3 * threshold)) * 50, 2, 98)
 }

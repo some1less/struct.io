@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readBottleneck, shouldShowBottleneck } from './bottleneck'
+import { balancePosition, readBottleneck, shouldShowBottleneck } from './bottleneck'
 import type { AppConfig, RecommendationResult } from './types'
 
 function resultWith(scores: Record<string, number>): RecommendationResult {
@@ -47,5 +47,17 @@ describe('shouldShowBottleneck', () => {
   it('stays hidden until both the config and a result are loaded', () => {
     expect(shouldShowBottleneck(null, result('Gaming'))).toBe(false)
     expect(shouldShowBottleneck(config, null)).toBe(false)
+  })
+})
+
+describe('balancePosition', () => {
+  it('puts equal parts in the middle and the threshold on the zone edges', () => {
+    expect(balancePosition(0.7, 0.7, 0.15)).toBe(50)
+    expect(balancePosition(0.85, 0.7, 0.15)).toBeCloseTo(100 * (2 / 3))
+    expect(balancePosition(0.7, 0.85, 0.15)).toBeCloseTo(100 / 3)
+  })
+  it('keeps the marker on the track for large gaps', () => {
+    expect(balancePosition(1, 0, 0.15)).toBe(98)
+    expect(balancePosition(0, 1, 0.15)).toBe(2)
   })
 })
