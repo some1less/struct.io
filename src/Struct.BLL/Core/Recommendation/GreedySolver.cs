@@ -31,14 +31,16 @@ public class GreedySolver : IBuildSolver
         var weights = problem.Profile.Weights;
         var solution = new BuildSolution
         {
-            AllocatedBudgets = weights.ToDictionary(w => w.Key, w => problem.Budget * (decimal)w.Value)
+            Build = problem.StartBuild(),
+            AllocatedBudgets = problem.NominalBudgets()
         };
         var budgets = solution.AllocatedBudgets;
-        decimal spent = 0;
+        decimal spent = problem.Pinned.Sum(p => p.Price);
 
         for (int i = 0; i < sequence.Count; i++)
         {
             var category = sequence[i];
+            if (problem.IsPinned(category)) continue;
             var open = sequence.Where(c => c != category && solution.Build[c] == null).ToList();
             decimal slotBudget = budgets[category];
             decimal maxPrice = Math.Max(0, Math.Min(slotBudget * _settings.SlotBudgetTolerance, problem.Budget - spent));
@@ -62,7 +64,7 @@ public class GreedySolver : IBuildSolver
             solution.Build.Assign(best);
             spent += best.Price;
 
-            var remaining = sequence.Skip(i + 1).ToList();
+            var remaining = sequence.Skip(i + 1).Where(c => !problem.IsPinned(c)).ToList();
             double remainingWeight = remaining.Sum(c => weights[c]);
             if (remainingWeight <= 0) continue;
             foreach (var next in remaining)

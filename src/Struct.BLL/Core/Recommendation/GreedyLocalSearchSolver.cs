@@ -41,12 +41,13 @@ public class GreedyLocalSearchSolver : IBuildSolver
     }
 
     private static IEnumerable<Component[]> SingleMoves(BuildProblem problem) =>
-        problem.Profile.Sequence.SelectMany(category => problem.Candidates[category]).Select(part => new[] { part });
+        problem.Profile.Sequence.Where(c => !problem.IsPinned(c)).SelectMany(category => problem.Candidates[category]).Select(part => new[] { part });
 
     private static IEnumerable<Component[]> FillMoves(BuildProblem problem, BuildContext build)
     {
-        var fills = problem.Profile.Sequence.Where(c => build[c] == null).SelectMany(c => problem.Candidates[c]).ToList();
-        var swaps = problem.Profile.Sequence.Where(c => build[c] != null).SelectMany(c => problem.Candidates[c]);
+        var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c)).ToList();
+        var fills = free.Where(c => build[c] == null).SelectMany(c => problem.Candidates[c]).ToList();
+        var swaps = free.Where(c => build[c] != null).SelectMany(c => problem.Candidates[c]);
         return fills.Select(fill => new[] { fill })
             .Concat(from swap in swaps from fill in fills select new[] { swap, fill });
     }
