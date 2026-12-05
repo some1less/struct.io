@@ -1,9 +1,9 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import type { ComponentDto } from '@/lib/types'
 import { getAllComponents } from '@/lib/api'
-import { categoryLabel, formatPln, sortByCategory } from '@/lib/format'
-import { pinPart, searchParts, slotOf, unpinPart } from '@/lib/pins'
+import { categoryLabel, formatPln } from '@/lib/format'
+import { pinPart, pinsTotal, searchParts, slotOf, unpinPart, type PartSearch } from '@/lib/pins'
 import { cn } from '@/lib/utils'
 
 const LABEL = 'text-[11px] font-medium uppercase tracking-wide text-faint whitespace-nowrap'
@@ -37,7 +37,17 @@ function Reveal({ open, fast, children }: { open: boolean; fast?: boolean; child
   )
 }
 
-export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange: (pins: ComponentDto[]) => void }) {
+const RESULT_LIMIT = 8
+
+export function PinOptions({
+  pins,
+  budget,
+  onChange,
+}: {
+  pins: ComponentDto[]
+  budget: number
+  onChange: (pins: ComponentDto[]) => void
+}) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<TabId>('pins')
   const [parts, setParts] = useState<ComponentDto[] | null>(null)
@@ -45,18 +55,40 @@ export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange:
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
 
-  function toggleOptions() {
-    setOpen(!open)
-    if (!parts) {
-      getAllComponents().then(setParts, (e: unknown) =>
-        setLoadError(e instanceof Error ? e.message : 'Could not load parts.'),
-      )
-    }
+  const fetching = useRef(false)
+
+  function loadParts() {
+    if (parts || fetching.current) return
+    fetching.current = true
+    setLoadError(null)
+    getAllComponents()
+      .then(setParts, (e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load parts.'))
+      .finally(() => {
+        fetching.current = false
+      })
   }
 
-  const results = parts
-    ? searchParts(parts, query).sort((a, b) => sortByCategory(a.category) - sortByCategory(b.category))
-    : []
+  function toggleOptions() {
+    if (!open) loadParts()
+    setOpen(!open)
+  }
+
+  const found = useMemo<PartSearch>(
+    () => (parts ? searchParts(parts, query, RESULT_LIMIT) : { results: [], total: 0 }),
+    [parts, query],
+  )
+  // The last non-empty search stays on screen while the list closes, so closing animates like opening.
+  const [shown, setShown] = useState<PartSearch | null>(null)
+  if (query.trim() && parts && found !== shown) setShown(found)
+  const results = shown?.results ?? []
+  const groups = results.reduce<{ category: string; items: ComponentDto[] }[]>((acc, p) => {
+    const last = acc[acc.length - 1]
+    if (last?.category === p.category) last.items.push(p)
+    else acc.push({ category: p.category, items: [p] })
+    return acc
+  }, [])
+  const pinned = pinsTotal(pins)
+  const overBudget = pinned > budget
 
   function choose(part: ComponentDto) {
     onChange(pinPart(pins, part))
@@ -64,6 +96,8 @@ export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange:
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const closing = !query.trim()
+    if (closing && e.key !== 'Escape') return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
@@ -121,11 +155,20 @@ export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange:
                 <p className="text-xs text-muted">Lock parts you already chose. The rest is built around them.</p>
 
                 {pins.length > 0 && (
+                  <p className={cn('text-xs tabular-nums', overBudget ? 'font-medium text-warn' : 'text-muted')}>
+                    Pinned: {formatPln(pinned)} of {formatPln(budget)}
+                    {overBudget && ' — over budget. Raise the budget or unpin a part.'}
+                  </p>
+                )}
+
+                {pins.length > 0 && (
                   <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
                     {pins.map((p) => (
                       <li key={p.id} className="group flex items-center gap-3 px-3 py-2">
                         <span className={cn(LABEL, 'w-28 shrink-0')}>{categoryLabel(p.category)}</span>
-                        <span className="min-w-0 flex-1 truncate text-fg">{p.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-fg" title={p.name}>
+                          {p.name}
+                        </span>
                         <span className="text-muted tabular-nums">{formatPln(p.price)}</span>
                         <button
                           type="button"
@@ -142,13 +185,13 @@ export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange:
 
                 <div className="overflow-hidden rounded-lg border border-line bg-surface focus-within:border-[var(--accent)]">
                   <input
-                    type="search"
+                    type="text"
                     role="combobox"
                     aria-label="Search parts"
                     aria-autocomplete="list"
-                    aria-expanded={results.length > 0}
+                    aria-expanded={!!query.trim() && results.length > 0}
                     aria-controls="pin-results"
-                    aria-activedescendant={results[active] ? `pin-option-${results[active].id}` : undefined}
+                    aria-activedescendant={query.trim() && results[active] ? `pin-option-${results[active].id}` : undefined}
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value)
@@ -175,44 +218,62 @@ export function PinOptions({ pins, onChange }: { pins: ComponentDto[]; onChange:
                           ))}
                         </div>
                       )}
-                      {parts && results.length === 0 && <p className="px-3 py-2 text-faint">No parts found.</p>}
+                      {shown && results.length === 0 && <p className="px-3 py-2 text-faint">No parts found.</p>}
                       {results.length > 0 && (
-                        <ul
-                          id="pin-results"
-                          role="listbox"
-                          className="max-h-72 overflow-y-auto overscroll-contain scroll-smooth py-1 motion-reduce:scroll-auto"
-                        >
-                          {results.map((p, i) => {
-                            const replaces = pins.find((x) => slotOf(x.category) === slotOf(p.category) && x.id !== p.id)
-                            return (
-                              <Fragment key={p.id}>
-                                {(i === 0 || results[i - 1].category !== p.category) && (
-                                  <li role="presentation" className={cn(LABEL, 'px-3 pt-2 pb-1')}>
-                                    {categoryLabel(p.category)}
-                                  </li>
-                                )}
-                                <li
-                                  id={`pin-option-${p.id}`}
-                                  role="option"
-                                  aria-selected={i === active}
-                                  onMouseEnter={() => setActive(i)}
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => choose(p)}
-                                  className={cn(
-                                    'mx-1 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5',
-                                    i === active && 'bg-surface-2',
-                                  )}
-                                >
-                                  <span className="min-w-0 truncate text-fg">{p.name}</span>
-                                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted tabular-nums">
-                                    {replaces && <span className="text-faint">replaces current</span>}
-                                    {formatPln(p.price)}
-                                  </span>
-                                </li>
-                              </Fragment>
-                            )
-                          })}
-                        </ul>
+                        <>
+                          <ul
+                            id="pin-results"
+                            role="listbox"
+                            aria-label="Matching parts"
+                            className="max-h-72 overflow-y-auto overscroll-contain scroll-smooth py-1 motion-reduce:scroll-auto"
+                          >
+                            {groups.map((g) => (
+                              <li key={g.category} role="group" aria-label={categoryLabel(g.category)}>
+                                <div aria-hidden className={cn(LABEL, 'px-3 pt-2 pb-1')}>
+                                  {categoryLabel(g.category)}
+                                </div>
+                                <ul role="presentation">
+                                  {g.items.map((p) => {
+                                    const i = results.indexOf(p)
+                                    const isPinned = pins.some((x) => x.id === p.id)
+                                    const replaces = pins.find(
+                                      (x) => slotOf(x.category) === slotOf(p.category) && x.id !== p.id,
+                                    )
+                                    return (
+                                      <li
+                                        key={p.id}
+                                        id={`pin-option-${p.id}`}
+                                        role="option"
+                                        aria-selected={i === active}
+                                        onMouseEnter={() => setActive(i)}
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => choose(p)}
+                                        className={cn(
+                                          'mx-1 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5',
+                                          i === active && 'bg-surface-2',
+                                        )}
+                                      >
+                                        <span className="min-w-0 truncate text-fg" title={p.name}>
+                                          {p.name}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-2 text-xs text-muted tabular-nums">
+                                          {isPinned && <span className="font-medium text-[var(--accent)]">pinned</span>}
+                                          {replaces && <span className="text-faint">replaces current</span>}
+                                          {formatPln(p.price)}
+                                        </span>
+                                      </li>
+                                    )
+                                  })}
+                                </ul>
+                              </li>
+                            ))}
+                          </ul>
+                          {shown && shown.total > results.length && (
+                            <p className="border-t border-line px-3 py-1.5 text-xs text-faint">
+                              Showing {results.length} of {shown.total} — refine your search
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   </Reveal>
