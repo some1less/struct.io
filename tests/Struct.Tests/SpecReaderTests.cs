@@ -23,6 +23,13 @@ public class SpecReaderTests
         Assert.Equal(-1, SpecReader.GetNumber(Specs(raw), "K", -1));
 
     [Fact]
+    public void GetNumber_NonFiniteValue_ReturnsFallback()
+    {
+        Assert.Equal(-1, SpecReader.GetNumber(Specs("NaN"), "K", -1));
+        Assert.Equal(-1, SpecReader.GetNumber(Specs(new string('9', 400)), "K", -1));
+    }
+
+    [Fact]
     public void MissingKeyOrNullSpecs_ReturnsFallback()
     {
         Assert.Equal(-1, SpecReader.GetNumber(Specs("5"), "Other", -1));

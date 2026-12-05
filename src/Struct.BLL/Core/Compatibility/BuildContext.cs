@@ -27,7 +27,7 @@ public class BuildContext
     public Component? Cooler { get => this[Category.Cooler]; init => Put(Category.Cooler, value); }
 
     // A build has one storage drive: SSD and HDD compete for the same slot.
-    private static Category SlotOf(Category category) => category == Category.Hdd ? Category.Ssd : category;
+    public static Category SlotOf(Category category) => category == Category.Hdd ? Category.Ssd : category;
 
     private void Put(Category category, Component? component)
     {

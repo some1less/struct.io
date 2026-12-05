@@ -13,6 +13,7 @@ export interface AppConfig {
 export interface RecommendationRequest {
   budget: number
   purpose: Purpose
+  pinnedComponentIds: number[]
 }
 
 export interface ComponentDto {
@@ -34,6 +35,7 @@ export interface RankedComponent {
 export interface SlotRecommendation {
   category: string
   allocatedBudget: number
+  isPinned: boolean
   recommendations: RankedComponent[]
 }
 

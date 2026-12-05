@@ -60,3 +60,11 @@ export const STATUS_BLURB: Record<BottleneckStatus, string> = {
   'gpu-bound': 'The CPU outclasses the GPU; the graphics card is the limiting factor.',
   unknown: 'A CPU and GPU are both required to assess balance.',
 }
+
+// A partial build can lack the GPU; "Not enough data" would hide that.
+export function balanceLabel(result: RecommendationResult, threshold: number): string {
+  const reading = readBottleneck(result, threshold)
+  return reading.status === 'unknown' && reading.gpuScore === null && reading.cpuScore !== null
+    ? 'No GPU in build'
+    : STATUS_LABEL[reading.status]
+}

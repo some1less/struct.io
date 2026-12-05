@@ -6,4 +6,7 @@ public class RecommendationRequest
     
     /* Gaming (default), Work, Office*/
     public Purpose Purpose { get; set; } = Purpose.Gaming;
+
+    /// <summary>Parts the user fixed; the build is completed around them.</summary>
+    public int[] PinnedComponentIds { get; set; } = [];
 }

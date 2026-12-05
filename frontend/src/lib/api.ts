@@ -1,4 +1,4 @@
-import type { AppConfig, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
 
 // The dockerized API serves on :8080 (compose.yaml); override with VITE_API_BASE (e.g. :5165 for `dotnet run`).
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8080'
@@ -35,4 +35,16 @@ export async function getRecommendation(
     throw new Error(body?.message ?? `Request failed (${res.status})`)
   }
   return (await res.json()) as RecommendationResult
+}
+
+// The API caps pageSize at 100; the catalog is small enough to load whole for client-side search.
+export async function getAllComponents(): Promise<ComponentDto[]> {
+  const all: ComponentDto[] = []
+  for (let page = 1; ; page++) {
+    const res = await fetch(`${API_BASE}/api/components?page=${page}&pageSize=100`)
+    if (!res.ok) throw new Error(`Could not load parts (${res.status})`)
+    const batch = (await res.json()) as ComponentDto[]
+    all.push(...batch)
+    if (batch.length < 100) return all
+  }
 }

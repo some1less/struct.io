@@ -1,10 +1,39 @@
+using Struct.BLL.Core.Compatibility;
 using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Recommendation.Models;
 
-/// <summary>One recommendation instance: candidate parts for every category in the profile's sequence.</summary>
+/// <summary>One recommendation instance: candidate parts for every category in the profile's sequence.
+/// <see cref="Pinned"/> parts are fixed by the user: solvers start from them and only fill the other slots.</summary>
 public record BuildProblem(
     IReadOnlyDictionary<Category, IReadOnlyList<Component>> Candidates,
     PurposeProfile Profile,
     Purpose Purpose,
-    decimal Budget);
+    decimal Budget)
+{
+    public IReadOnlyList<Component> Pinned { get; init; } = [];
+
+    public BuildContext StartBuild()
+    {
+        var build = new BuildContext();
+        foreach (var part in Pinned) build.Assign(part);
+        return build;
+    }
+
+    // Through BuildContext's slot map, so a pinned HDD pins the SSD slot.
+    public bool IsPinned(Category category) =>
+        Pinned.Any(p => BuildContext.SlotOf(p.Category) == BuildContext.SlotOf(category));
+
+    /// <summary>Slot budgets by weight. Pinned slots get their price; the rest of the budget goes to the free slots.</summary>
+    public Dictionary<Category, decimal> NominalBudgets()
+    {
+        var weights = Profile.Weights;
+        if (Pinned.Count == 0) return weights.ToDictionary(w => w.Key, w => Budget * (decimal)w.Value);
+
+        var start = StartBuild();
+        decimal free = Budget - Pinned.Sum(p => p.Price);
+        double freeWeight = weights.Where(w => !IsPinned(w.Key)).Sum(w => w.Value);
+        return weights.ToDictionary(w => w.Key,
+            w => start[w.Key]?.Price ?? (freeWeight <= 0 ? 0 : free * (decimal)(w.Value / freeWeight)));
+    }
+}

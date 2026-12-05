@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   Box,
@@ -17,10 +17,13 @@ import {
   Power,
   type LucideIcon,
 } from 'lucide-react'
-import type { AppConfig, Purpose, RecommendationResult, SlotRecommendation } from '@/lib/types'
+import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult, SlotRecommendation } from '@/lib/types'
 import { getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
-import { readBottleneck, shouldShowBottleneck, STATUS_LABEL } from '@/lib/bottleneck'
+import { balanceLabel, shouldShowBottleneck } from '@/lib/bottleneck'
 import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet } from '@/lib/format'
+import { inputsChanged } from '@/lib/outdated'
+import { loadPins, savePins } from '@/lib/pins'
+import { PinOptions } from '@/components/pin-options'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 
@@ -48,17 +51,39 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [purpose, setPurpose] = useState<Purpose>('Gaming')
   const [budget, setBudget] = useState<number>(PURPOSE_DEFAULT_BUDGET.Gaming)
+  const [savedPins] = useState(loadPins)
+  const [pins, setPins] = useState<ComponentDto[]>(savedPins)
   const [result, setResult] = useState<RecommendationResult | null>(null)
+  const [builtFor, setBuiltFor] = useState<RecommendationRequest | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   // State is set only in promise callbacks, so the mount effect below never sets state synchronously.
   const fetchRecommendation = useCallback(
-    (b: number, p: Purpose) =>
-      getRecommendation({ budget: b, purpose: p })
-        .then(setResult, (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
-        .finally(() => setLoading(false)),
+    (b: number, p: Purpose, pinned: ComponentDto[]) => {
+      const req: RecommendationRequest = { budget: b, purpose: p, pinnedComponentIds: pinned.map((c) => c.id) }
+      return getRecommendation(req)
+        .then(
+          (r) => {
+            setResult(r)
+            setBuiltFor(req)
+          },
+          (e: unknown) => {
+            setResult(null)
+            setBuiltFor(null)
+            setError(e instanceof Error ? e.message : 'Something went wrong.')
+          },
+        )
+        .finally(() => setLoading(false))
+    },
     [],
+  )
+
+  useEffect(() => savePins(pins), [pins])
+
+  const outdated = useMemo(
+    () => inputsChanged(builtFor, { budget, purpose, pinnedComponentIds: pins.map((c) => c.id) }),
+    [builtFor, budget, purpose, pins],
   )
 
   useEffect(() => {
@@ -69,13 +94,13 @@ export default function App() {
 
   // Build once on first load so the page isn't empty (loading starts true).
   useEffect(() => {
-    void fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming')
-  }, [fetchRecommendation])
+    void fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming', savedPins)
+  }, [fetchRecommendation, savedPins])
 
   function build() {
     setLoading(true)
     setError(null)
-    void fetchRecommendation(budget, purpose)
+    void fetchRecommendation(budget, purpose, pins)
   }
 
   function choosePurpose(p: Purpose) {
@@ -95,6 +120,7 @@ export default function App() {
         </header>
 
         {config && (
+          <div>
           <section className="card p-5 sm:p-6">
             <div role="group" aria-label="Purpose" className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
               {config.purposes.map((p) => {
@@ -140,6 +166,8 @@ export default function App() {
               {loading ? 'Building…' : 'Build it'}
             </button>
           </section>
+          <PinOptions pins={pins} budget={budget} onChange={setPins} />
+          </div>
         )}
 
         {error && (
@@ -149,7 +177,16 @@ export default function App() {
           </div>
         )}
 
-        {result && config && <Result result={result} config={config} />}
+        {result && config && (
+          <div className={cn('flex flex-col gap-2 transition-opacity', outdated && 'opacity-50')}>
+            {outdated && (
+              <p role="status" className="text-center text-sm text-muted">
+                Inputs changed — press Build it
+              </p>
+            )}
+            <Result result={result} config={config} />
+          </div>
+        )}
 
         {!result && loading && (
           <div className="card grid place-items-center p-12 text-sm text-faint">Building your PC…</div>
@@ -166,9 +203,7 @@ export default function App() {
 function Result({ result, config }: { result: RecommendationResult; config: AppConfig }) {
   const slots = [...result.slots].sort((a, b) => sortByCategory(a.category) - sortByCategory(b.category))
   const spent = Math.min(100, (result.actualTotalPrice / result.totalBudget) * 100)
-  const balance = shouldShowBottleneck(config, result)
-    ? STATUS_LABEL[readBottleneck(result, config.bottleneckThreshold).status]
-    : null
+  const balance = shouldShowBottleneck(config, result) ? balanceLabel(result, config.bottleneckThreshold) : null
 
   return (
     <section className="card overflow-hidden">
@@ -227,6 +262,7 @@ function PartRow({ slot }: { slot: SlotRecommendation }) {
     .map((s) => (/^[\d.,]+$/.test(s.value) ? `${s.label} ${s.value}` : s.value))
     .join(' · ')
   const url = productUrl(part.sourceUrl)
+  const scoreLabel = `Performance score ${top.performanceScore.toFixed(2)} (within category)`
 
   return (
     <li className="flex items-center gap-4 px-5 py-3.5 sm:px-6">
@@ -234,7 +270,10 @@ function PartRow({ slot }: { slot: SlotRecommendation }) {
         <Icon size={18} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-faint">{categoryLabel(slot.category)}</p>
+        <p className="text-xs text-faint">
+          {categoryLabel(slot.category)}
+          {slot.isPinned && <span className="ml-2 font-medium text-[var(--accent)]">Pinned</span>}
+        </p>
         <p className="truncate font-medium text-fg" title={part.name}>
           {part.name}
         </p>
@@ -242,7 +281,12 @@ function PartRow({ slot }: { slot: SlotRecommendation }) {
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <span className="text-sm font-medium tabular-nums text-fg">{formatPln(part.price)}</span>
-        <span className="h-1 w-16 overflow-hidden rounded-full bg-surface-2" title={`Score ${top.performanceScore.toFixed(2)}`}>
+        <span
+          role="img"
+          aria-label={scoreLabel}
+          title={scoreLabel}
+          className="h-1 w-16 overflow-hidden rounded-full bg-surface-2"
+        >
           <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.round(top.performanceScore * 100)}%` }} />
         </span>
       </div>

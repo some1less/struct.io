@@ -234,7 +234,8 @@ public class PerformanceScorer : IPerformanceScorer
     {
         score = 0;
         if (specs.TryGetValue(spec, out var raw) &&
-            double.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var ratio))
+            double.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var ratio) &&
+            double.IsFinite(ratio))
         {
             score = Math.Clamp(ratio, 0.0, 1.0);
             return true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readBottleneck, shouldShowBottleneck } from './bottleneck'
+import { balanceLabel, readBottleneck, shouldShowBottleneck } from './bottleneck'
 import type { AppConfig, RecommendationResult } from './types'
 
 function resultWith(scores: Record<string, number>): RecommendationResult {
@@ -47,5 +47,13 @@ describe('shouldShowBottleneck', () => {
   it('stays hidden until both the config and a result are loaded', () => {
     expect(shouldShowBottleneck(null, result('Gaming'))).toBe(false)
     expect(shouldShowBottleneck(config, null)).toBe(false)
+  })
+})
+
+describe('balanceLabel', () => {
+  it('says the GPU is missing instead of "Not enough data"', () => {
+    expect(balanceLabel(resultWith({ Cpu: 0.8 }), 0.15)).toBe('No GPU in build')
+    expect(balanceLabel(resultWith({}), 0.15)).toBe('Not enough data')
+    expect(balanceLabel(resultWith({ Cpu: 0.8, Gpu: 0.8 }), 0.15)).toBe('Balanced')
   })
 })
