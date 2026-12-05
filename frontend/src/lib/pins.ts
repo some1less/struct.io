@@ -30,6 +30,7 @@ const normalize = (s: string): string =>
     .toLowerCase()
     .replace(/ł/g, 'l')
     .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
@@ -99,18 +100,19 @@ const isPart = (v: unknown): v is ComponentDto => {
   )
 }
 
-export function loadPins(storage: Pick<Storage, 'getItem'> = localStorage): ComponentDto[] {
+// Storage is read inside try: a blocked localStorage throws on access.
+export function loadPins(storage?: Pick<Storage, 'getItem'>): ComponentDto[] {
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(PINS_KEY) ?? '[]')
+    const parsed: unknown = JSON.parse((storage ?? localStorage).getItem(PINS_KEY) ?? '[]')
     return Array.isArray(parsed) ? parsed.filter(isPart) : []
   } catch {
     return []
   }
 }
 
-export function savePins(pins: ComponentDto[], storage: Pick<Storage, 'setItem'> = localStorage): void {
+export function savePins(pins: ComponentDto[], storage?: Pick<Storage, 'setItem'>): void {
   try {
-    storage.setItem(PINS_KEY, JSON.stringify(pins))
+    ;(storage ?? localStorage).setItem(PINS_KEY, JSON.stringify(pins))
   } catch {
     // private mode or full storage: pins just stay per session
   }
