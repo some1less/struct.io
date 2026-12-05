@@ -39,7 +39,7 @@ public class ExactBuildSolver : IBuildSolver
         var weights = profile.Weights;
         int n = categories.Count;
         var start = problem.StartBuild();
-        int pinnedCount = problem.Pinned.Count;
+        int pinnedCount = start.Components.Count();
         decimal pinnedPrice = problem.Pinned.Sum(p => p.Price);
         double pinnedWeighted = profile.Sequence.Where(c => start[c] != null)
             .Sum(c => weights[c] * _scorer.CalculateScore(start[c]!, purpose));

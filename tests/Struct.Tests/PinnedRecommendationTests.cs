@@ -53,14 +53,16 @@ public class PinnedRecommendationTests
         var catalog = CatalogFactory.FullCoherentCatalog();
         catalog.Add(ComponentBuilder.New(Category.Hdd, "Seagate Barracuda 2TB").Price(300).Spec("Capacity", "2 TB"));
 
-        await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, Ssd, 9));
+        var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, Ssd, 9));
+        Assert.Contains("compete for the Ssd slot", ex.Message);
     }
 
     [Fact]
     public async Task PinsPricierThanTheBudget_AreRejected()
     {
-        await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
+        var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
             Recommend(CatalogFactory.FullCoherentCatalog(), 3000, Gpu, Motherboard));
+        Assert.Contains("cost more than", ex.Message);
     }
 
     [Fact]
