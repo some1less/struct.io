@@ -149,7 +149,7 @@ public class ExactBuildSolver : IBuildSolver
                     Category = c.ToString(),
                     Reason = timedOut && candidatesByCategory.GetValueOrDefault(c)?.Count > 0
                         ? $"The search stopped at its time limit before it found a {c} that fits."
-                        : $"No compatible {c} fits within {budget:F2} PLN alongside the rest of the build."
+                        : $"No compatible {c} fits within {Money.Zl(budget)} alongside the rest of the build."
                 })
                 .ToList()
         };

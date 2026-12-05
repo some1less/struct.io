@@ -73,7 +73,8 @@ public class RecommendationEngine : IRecommendationEngine
 
         result.Message = result.IsSuccess
             ? "Build generated successfully."
-            : $"Incomplete build: could not fill {string.Join(", ", result.FailedSlots.Select(f => f.Category))}.";
+            : $"Incomplete build: could not fill {string.Join(", ", result.FailedSlots.Select(f => f.Category))}."
+              + (pinned.Count > 0 ? $" Pinned parts use {Money.Zl(pinned.Sum(p => p.Price))} of the {Money.Zl(request.Budget)} budget." : "");
 
         return result;
     }
@@ -86,6 +87,8 @@ public class RecommendationEngine : IRecommendationEngine
         {
             var part = await _repository.GetByIdAsync(id)
                        ?? throw new InvalidPinnedPartsException($"Pinned component {id} does not exist.");
+            if (part.Price <= 0)
+                throw new InvalidPinnedPartsException($"Pinned part {part.Name} has no valid price.");
             if (build[part.Category] != null)
                 throw new InvalidPinnedPartsException($"Two pinned parts compete for the {BuildContext.SlotOf(part.Category)} slot.");
             var check = _compatibility.CheckCompatibility(build, part);
@@ -95,8 +98,10 @@ public class RecommendationEngine : IRecommendationEngine
             pinned.Add(part);
         }
 
-        if (pinned.Sum(p => p.Price) > request.Budget)
-            throw new InvalidPinnedPartsException($"Pinned parts cost more than the {request.Budget:F2} PLN budget.");
+        var total = pinned.Sum(p => p.Price);
+        if (total > request.Budget)
+            throw new InvalidPinnedPartsException(
+                $"Pinned parts cost {Money.Zl(total)}, {Money.Zl(total - request.Budget)} more than the {Money.Zl(request.Budget)} budget.");
         return pinned;
     }
 }

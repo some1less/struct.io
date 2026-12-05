@@ -56,7 +56,7 @@ public class GreedySolver : IBuildSolver
                 solution.FailedSlots.Add(new FailedSlot
                 {
                     Category = category.ToString(),
-                    Reason = $"Could not find a compatible {category} within {slotBudget:F2} PLN."
+                    Reason = $"Could not find a compatible {category} within {Money.Zl(slotBudget)}."
                 });
                 continue;
             }

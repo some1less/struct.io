@@ -15,8 +15,8 @@ public static class SpecReader
     public static double GetNumber(IReadOnlyDictionary<string, string>? specs, string key, double fallback)
     {
         var match = Number.Match(GetString(specs, key) ?? "");
-        return match.Success
-            ? double.Parse(match.Value.Replace(',', '.'), CultureInfo.InvariantCulture)
-            : fallback;
+        if (!match.Success) return fallback;
+        var value = double.Parse(match.Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+        return double.IsFinite(value) ? value : fallback;
     }
 }

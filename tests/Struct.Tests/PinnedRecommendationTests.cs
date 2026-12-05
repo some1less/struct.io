@@ -62,7 +62,30 @@ public class PinnedRecommendationTests
     {
         var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
             Recommend(CatalogFactory.FullCoherentCatalog(), 3000, Gpu, Motherboard));
-        Assert.Contains("cost more than", ex.Message);
+        Assert.Matches(@"Pinned parts cost [\d ]+ zł, [\d ]+ zł more than the 3 000 zł budget\.", ex.Message);
+    }
+
+    [Fact]
+    public async Task PinWithNoPrice_IsRejected_NamingThePart()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "Free GPU").Price(0));
+
+        var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, 9));
+
+        Assert.Contains("Free GPU", ex.Message);
+    }
+
+    [Fact]
+    public async Task PinWithNonFiniteBenchmark_StillFinishes()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "NaN GPU").Price(1000).Spec("BenchmarkScore", "NaN")
+            .Spec("TDP", new string('9', 400)).Spec("VRAM", new string('9', 400)));
+
+        var result = await Task.Run(() => Recommend(catalog, 12000, 9)).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.NotNull(result);
     }
 
     [Fact]
@@ -85,6 +108,7 @@ public class PinnedRecommendationTests
         Assert.False(result.IsSuccess);
         Assert.NotEmpty(result.FailedSlots);
         Assert.True(result.Slots.Single(s => s.Category == "Gpu").IsPinned);
+        Assert.EndsWith("Pinned parts use 2 600 zł of the 5 000 zł budget.", result.Message);
     }
 }
 
@@ -97,6 +121,14 @@ public class PinnedRecommendationControllerTests
     public async Task InvalidPins_Answer400WithTheMessage()
     {
         var response = await Controller().Recommend(new RecommendationRequest { Budget = 12000, PinnedComponentIds = [999] });
+
+        Assert.IsType<BadRequestObjectResult>(response);
+    }
+
+    [Fact]
+    public async Task HugeBudget_Answers400_NotAnOverflow()
+    {
+        var response = await Controller().Recommend(new RecommendationRequest { Budget = decimal.MaxValue });
 
         Assert.IsType<BadRequestObjectResult>(response);
     }
