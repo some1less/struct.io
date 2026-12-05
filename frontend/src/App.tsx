@@ -17,10 +17,11 @@ import {
   Power,
   type LucideIcon,
 } from 'lucide-react'
-import type { AppConfig, Purpose, RecommendationResult, SlotRecommendation } from '@/lib/types'
+import type { AppConfig, ComponentDto, Purpose, RecommendationResult, SlotRecommendation } from '@/lib/types'
 import { getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
 import { readBottleneck, shouldShowBottleneck, STATUS_LABEL } from '@/lib/bottleneck'
 import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet } from '@/lib/format'
+import { PinOptions } from '@/components/pin-options'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 
@@ -48,14 +49,15 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [purpose, setPurpose] = useState<Purpose>('Gaming')
   const [budget, setBudget] = useState<number>(PURPOSE_DEFAULT_BUDGET.Gaming)
+  const [pins, setPins] = useState<ComponentDto[]>([])
   const [result, setResult] = useState<RecommendationResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   // State is set only in promise callbacks, so the mount effect below never sets state synchronously.
   const fetchRecommendation = useCallback(
-    (b: number, p: Purpose) =>
-      getRecommendation({ budget: b, purpose: p })
+    (b: number, p: Purpose, pinned: ComponentDto[]) =>
+      getRecommendation({ budget: b, purpose: p, pinnedComponentIds: pinned.map((c) => c.id) })
         .then(setResult, (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
         .finally(() => setLoading(false)),
     [],
@@ -69,13 +71,13 @@ export default function App() {
 
   // Build once on first load so the page isn't empty (loading starts true).
   useEffect(() => {
-    void fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming')
+    void fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming', [])
   }, [fetchRecommendation])
 
   function build() {
     setLoading(true)
     setError(null)
-    void fetchRecommendation(budget, purpose)
+    void fetchRecommendation(budget, purpose, pins)
   }
 
   function choosePurpose(p: Purpose) {
@@ -95,6 +97,7 @@ export default function App() {
         </header>
 
         {config && (
+          <div>
           <section className="card p-5 sm:p-6">
             <div role="group" aria-label="Purpose" className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
               {config.purposes.map((p) => {
@@ -140,6 +143,8 @@ export default function App() {
               {loading ? 'Building…' : 'Build it'}
             </button>
           </section>
+          <PinOptions pins={pins} onChange={setPins} />
+          </div>
         )}
 
         {error && (
@@ -234,7 +239,10 @@ function PartRow({ slot }: { slot: SlotRecommendation }) {
         <Icon size={18} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-faint">{categoryLabel(slot.category)}</p>
+        <p className="text-xs text-faint">
+          {categoryLabel(slot.category)}
+          {slot.isPinned && <span className="ml-2 font-medium text-[var(--accent)]">Pinned</span>}
+        </p>
         <p className="truncate font-medium text-fg" title={part.name}>
           {part.name}
         </p>
