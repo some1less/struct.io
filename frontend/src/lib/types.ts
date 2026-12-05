@@ -34,6 +34,11 @@ export interface RankedComponent {
 export interface SlotRecommendation {
   category: string
   allocatedBudget: number
+  priceShare: number // 0..1 of the build's actual price
+  // Facts for the "why this part" labels; absent on an older API.
+  overallRank?: number
+  overallCount?: number
+  bestCompatiblePrice?: number
   recommendations: RankedComponent[]
 }
 
@@ -50,4 +55,5 @@ export interface RecommendationResult {
   message: string
   slots: SlotRecommendation[]
   failedSlots: FailedSlot[]
+  power?: { psuWatts: number; requiredWatts: number } | null
 }

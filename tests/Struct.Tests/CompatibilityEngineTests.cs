@@ -132,6 +132,24 @@ public class CompatibilityEngineTests
     }
 
     [Fact]
+    public void RequiredWattage_UsesTdpsBaseLoadAndHeadroom_WithDefaults()
+    {
+        var full = new BuildContext
+        {
+            Cpu = ComponentBuilder.New(Category.Cpu, "Core i9-14900K").Spec("TDP", "253"),
+            Gpu = ComponentBuilder.New(Category.Gpu, "RTX 4090").Spec("TDP", "450")
+        };
+        var noSpecs = new BuildContext
+        {
+            Cpu = ComponentBuilder.New(Category.Cpu, "CPU"),
+            Gpu = ComponentBuilder.New(Category.Gpu, "GPU")
+        };
+
+        Assert.Equal((253 + 450 + 50) * 1.3, _engine.RequiredWattage(full), precision: 6);
+        Assert.Equal((65 + 200 + 50) * 1.3, _engine.RequiredWattage(noSpecs), precision: 6);
+    }
+
+    [Fact]
     public void Power_AmpleWattage_IsAccepted()
     {
         var build = new BuildContext

@@ -18,19 +18,28 @@ test('first load: controls come from /api/config and a complete build renders', 
   await expect(page.getByRole('button', { name: 'Gaming', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('Complete build')).toBeVisible()
   await expect(page.getByRole('heading', { name: /the build · 8 parts/i })).toBeVisible()
+  const reasons = page.getByTestId('part-reasons')
+  await expect(reasons.first()).toBeVisible()
+  await reasons.first().locator('.chip').first().hover()
+  const tip = page.getByRole('tooltip').filter({ visible: true })
+  await expect(tip).toBeVisible()
+  await expect(tip).not.toBeEmpty()
 })
 
 test('Work sends purpose Work and renders the new build', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Complete build')).toBeVisible()
 
-  const work = page.getByText('Work', { exact: true })
-  await expect(work).toHaveCount(1) // only the purpose button; the result chip still says Gaming
+  await expect(page.getByText('For gaming')).toBeVisible()
 
   await page.getByRole('button', { name: 'Work', exact: true }).click()
+  const stale = page.getByRole('status').filter({ hasText: 'Settings changed' })
+  await expect(stale).toContainText('Gaming')
+
   const response = page.waitForResponse('**/api/algorithms/recommend')
-  await page.getByRole('button', { name: 'Build it' }).click()
+  await stale.getByRole('button', { name: 'Update build' }).click()
 
   expect((await (await response).json()).purpose).toBe('Work')
-  await expect(work).toHaveCount(2) // button + result chip
+  await expect(page.getByText('For work')).toBeVisible()
+  await expect(stale).toHaveCount(0)
 })
