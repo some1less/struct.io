@@ -11,13 +11,9 @@ public class PerformanceScorer : IPerformanceScorer
         if (component.TechnicalSpecs == null) return 0.0;
 
         string lowerName = component.Name.ToLowerInvariant();
-        bool isWork = purpose switch
-        {
-            Purpose.Work => true,
-            // shortcut: Office reuses the Gaming rules, own rules come in plan step 4.3
-            Purpose.Gaming or Purpose.Office => false,
-            _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null)
-        };
+        bool isWork = IsWork(purpose);
+
+        if (TryBenchmark(component, isWork, out var benchmark)) return benchmark;
 
         return component.Category switch
         {
@@ -34,11 +30,32 @@ public class PerformanceScorer : IPerformanceScorer
         };
     }
 
+    public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) =>
+        TryBenchmark(component, IsWork(purpose), out _) ? ScoreSource.Benchmark : ScoreSource.Heuristic;
+
+    private static bool IsWork(Purpose purpose) => purpose switch
+    {
+        Purpose.Work => true,
+        // shortcut: Office reuses the Gaming rules, own rules come in plan step 4.3
+        Purpose.Gaming or Purpose.Office => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null)
+    };
+
+    // Games and office apps lean on per-core speed, Work (render/compile) on all cores; the GPU has one score.
+    private static bool TryBenchmark(Component component, bool isWork, out double score)
+    {
+        score = 0;
+        string? spec = component.Category switch
+        {
+            Category.Cpu => isWork ? Spec.BenchmarkScore : Spec.SingleThreadScore,
+            Category.Gpu => Spec.BenchmarkScore,
+            _ => null
+        };
+        return spec != null && component.TechnicalSpecs != null && TryBenchmarkScore(component.TechnicalSpecs, spec, out score);
+    }
+
     private static double ScoreCpu(Dictionary<string, string> specs, string name, bool isWork)
     {
-        // Games and office apps lean on per-core speed, Work (render/compile) on all cores.
-        if (TryBenchmarkScore(specs, isWork ? Spec.BenchmarkScore : Spec.SingleThreadScore, out var benchmark)) return benchmark;
-
         double cores = SpecReader.GetNumber(specs, Spec.Cores, 4);
         double threads = SpecReader.GetNumber(specs, Spec.Threads, 4);
         double baseClock = SpecReader.GetNumber(specs, Spec.BaseClock, 3.0);
@@ -77,8 +94,6 @@ public class PerformanceScorer : IPerformanceScorer
 
     private static double ScoreGpu(Dictionary<string, string> specs, string name, bool isWork)
     {
-        if (TryBenchmarkScore(specs, Spec.BenchmarkScore, out var benchmark)) return benchmark;
-
         double vram = SpecReader.GetNumber(specs, Spec.Vram, 4);
         if (vram == 0) vram = 4; // Fallback for strict minimum VRAM
         double coreClock = Math.Min(SpecReader.GetNumber(specs, Spec.CoreClock, 1000), 3000);

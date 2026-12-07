@@ -129,24 +129,28 @@ public class CompatibilityEngine : ICompatibilityEngine
         }
     }
     
-    public double RequiredWattage(BuildContext build)
+    public PowerFacts? Power(BuildContext build)
     {
+        if (build.Psu == null) return null;
+
+        // A PSU without a wattage spec reads as 0 W, so the power check rejects it.
+        double psuWatts = SpecReader.GetNumber(build.Psu.TechnicalSpecs, Spec.Wattage, 0);
         double cpuTdp = SpecReader.GetNumber(build.Cpu?.TechnicalSpecs, Spec.Tdp, 65); // default if unknown
         double gpuTdp = SpecReader.GetNumber(build.Gpu?.TechnicalSpecs, Spec.Tdp, build.Gpu != null ? 200 : 0);
 
-        return (cpuTdp + gpuTdp + _settings.PsuBaseLoadWatts) * _settings.PsuHeadroom;
+        return new PowerFacts
+        {
+            PsuWatts = psuWatts,
+            RequiredWatts = (cpuTdp + gpuTdp + _settings.PsuBaseLoadWatts) * _settings.PsuHeadroom
+        };
     }
 
     private void CheckPowerCompatibility(BuildContext build, CompatibilityResult result)
     {
-        if (build.Psu == null) return;
-
-        double psuWattage = SpecReader.GetNumber(build.Psu?.TechnicalSpecs, Spec.Wattage, 0);
-        double requiredWattage = RequiredWattage(build);
-
-        if (psuWattage < requiredWattage)
+        var power = Power(build);
+        if (power != null && power.PsuWatts < power.RequiredWatts)
         {
-            result.Violations.Add($"Insufficient power: System requires ~{Math.Ceiling(requiredWattage)}W, but PSU is {psuWattage}W.");
+            result.Violations.Add($"Insufficient power: System requires ~{Math.Ceiling(power.RequiredWatts)}W, but PSU is {power.PsuWatts}W.");
         }
     }
     

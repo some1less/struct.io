@@ -2,7 +2,9 @@ using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring;
 using Struct.DAL.Models;
+using Struct.DAL.Repositories.Interfaces;
 using Struct.Tests.TestSupport;
 
 namespace Struct.Tests;
@@ -222,5 +224,58 @@ public class RecommendationEngineTests
         var result = await Recommend(catalog);
 
         Assert.Null(result.Power);
+    }
+
+    [Fact]
+    public async Task Rank_CountsOnlyPartsScoredTheSameWay()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        var benchmarked = Gpu("NVIDIA RTX 4090", 20000);
+        benchmarked.TechnicalSpecs["BenchmarkScore"] = "1";
+        catalog.Add(benchmarked);
+
+        var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
+
+        Assert.Equal(ScoreSource.Heuristic, gpu.Recommendations[0].ScoreSource);
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(1, gpu.OverallCount);
+    }
+
+    [Fact]
+    public async Task Rank_CountsAPinnedChosenPartOnce_ByIdNotInstance()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(Gpu("NVIDIA RTX 4060", 1000));
+        var engine = new RecommendationEngine(new CloningRepository(new StubComponentRepository(catalog)),
+            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(), TestConfig.Recommendation);
+
+        var result = await engine.GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [2] });
+
+        var gpu = result.Slots.Single(s => s.Category == "Gpu");
+        Assert.True(gpu.IsPinned);
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(2, gpu.OverallCount);
+    }
+
+    private sealed class CloningRepository(StubComponentRepository inner) : IComponentRepository
+    {
+        public async Task<Component?> GetByIdAsync(int id)
+        {
+            var c = await inner.GetByIdAsync(id);
+            return c == null ? null : new Component
+            {
+                Id = c.Id, Name = c.Name, Category = c.Category, Brand = c.Brand, Price = c.Price,
+                TechnicalSpecs = new Dictionary<string, string>(c.TechnicalSpecs!)
+            };
+        }
+
+        public Task AddAsync(Component entity) => inner.AddAsync(entity);
+        public void Update(Component entity) => inner.Update(entity);
+        public void Delete(Component entity) => inner.Delete(entity);
+        public Task SaveChangesAsync() => inner.SaveChangesAsync();
+        public Task<IEnumerable<Component>> GetPagedAsync(int page, int pageSize) => inner.GetPagedAsync(page, pageSize);
+        public Task<IEnumerable<Component>> GetByCategoryAsync(Category category, int page, int pageSize) =>
+            inner.GetByCategoryAsync(category, page, pageSize);
     }
 }

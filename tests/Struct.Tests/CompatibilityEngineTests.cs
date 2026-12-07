@@ -132,7 +132,7 @@ public class CompatibilityEngineTests
     }
 
     [Fact]
-    public void RequiredWattage_UsesTdpsBaseLoadAndHeadroom_WithDefaults()
+    public void Power_UsesTdpsBaseLoadAndHeadroom_WithDefaults()
     {
         var full = new BuildContext
         {
@@ -145,8 +145,30 @@ public class CompatibilityEngineTests
             Gpu = ComponentBuilder.New(Category.Gpu, "GPU")
         };
 
-        Assert.Equal((253 + 450 + 50) * 1.3, _engine.RequiredWattage(full), precision: 6);
-        Assert.Equal((65 + 200 + 50) * 1.3, _engine.RequiredWattage(noSpecs), precision: 6);
+        full.Assign(ComponentBuilder.New(Category.Psu, "PSU").Spec("Wattage", "1000"));
+        noSpecs.Assign(ComponentBuilder.New(Category.Psu, "PSU").Spec("Wattage", "1000"));
+
+        Assert.Equal((253 + 450 + 50) * 1.3, _engine.Power(full)!.RequiredWatts, precision: 6);
+        Assert.Equal((65 + 200 + 50) * 1.3, _engine.Power(noSpecs)!.RequiredWatts, precision: 6);
+        Assert.Equal(1000, _engine.Power(full)!.PsuWatts);
+    }
+
+    [Fact]
+    public void Power_IsNull_WithoutPsu_AndZeroWatts_WithoutWattageSpec()
+    {
+        var build = new BuildContext();
+        Assert.Null(_engine.Power(build));
+
+        build.Assign(ComponentBuilder.New(Category.Psu, "PSU"));
+        Assert.Equal(0, _engine.Power(build)!.PsuWatts);
+    }
+
+    [Fact]
+    public void Power_PsuWithoutWattage_IsRejected()
+    {
+        var build = new BuildContext { Cpu = ComponentBuilder.New(Category.Cpu, "CPU").Spec("TDP", "253") };
+
+        Assert.False(_engine.CheckCompatibility(build, ComponentBuilder.New(Category.Psu, "PSU")).IsCompatible);
     }
 
     [Fact]

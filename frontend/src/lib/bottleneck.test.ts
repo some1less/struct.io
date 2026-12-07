@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { balanceLabel, balancePosition, readBottleneck } from './bottleneck'
 import type { RecommendationResult } from './types'
 
-function resultWith(scores: Record<string, number>, specs: Record<string, Record<string, string>> = {}): RecommendationResult {
+function resultWith(scores: Record<string, number>, heuristic: string[] = []): RecommendationResult {
   const slots = Object.entries(scores).map(([category, performanceScore]) => ({
     category,
     allocatedBudget: 0,
-    recommendations: [{ rank: 1, performanceScore, component: { technicalSpecs: specs[category] ?? {} } }],
+    recommendations: [{ rank: 1, performanceScore, scoreSource: heuristic.includes(category) ? 'Heuristic' : 'Benchmark' }],
   }))
   return { purpose: 'Gaming', slots } as unknown as RecommendationResult
 }
@@ -36,8 +36,8 @@ describe('readBottleneck', () => {
 })
 
 describe('perfect match', () => {
-  const pair = (cpuScore: number, gpuScore: number, cpuSpecs: Record<string, string> = { SingleThreadScore: '0.9' }) =>
-    resultWith({ Cpu: cpuScore, Gpu: gpuScore }, { Cpu: cpuSpecs, Gpu: { BenchmarkScore: '0.9' } })
+  const pair = (cpuScore: number, gpuScore: number, heuristic: string[] = []) =>
+    resultWith({ Cpu: cpuScore, Gpu: gpuScore }, heuristic)
 
   it('is perfect within a third of the threshold', () => {
     expect(readBottleneck(pair(0.96, 0.94), 0.15)?.perfect).toBe(true)
@@ -48,8 +48,8 @@ describe('perfect match', () => {
   })
 
   it('is not perfect when a score is a heuristic guess, not PassMark', () => {
-    expect(readBottleneck(pair(0.95, 0.95, {}), 0.15)?.perfect).toBe(false)
-    expect(readBottleneck(pair(0.95, 0.95, { SingleThreadScore: 'n/a' }), 0.15)?.perfect).toBe(false)
+    expect(readBottleneck(pair(0.95, 0.95, ['Cpu']), 0.15)?.perfect).toBe(false)
+    expect(readBottleneck(pair(0.95, 0.95, ['Gpu']), 0.15)?.perfect).toBe(false)
   })
 
   it('is null for Work, where i9 + RX 6500 XT read as balanced (#43)', () => {

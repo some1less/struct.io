@@ -1,7 +1,9 @@
-import type { ComponentDto, RecommendationResult, SlotRecommendation } from './types'
+import { topPart } from './format'
+import type { RecommendationResult } from './types'
 
-// Reproduces the engine's CPU<->GPU bottleneck term (BuildObjective / ObjectiveSettings):
+// Reads the engine's CPU<->GPU bottleneck term (BuildObjective / ObjectiveSettings):
 //   gap = |cpuScore - gpuScore|, penalty applies once gap exceeds the configured threshold.
+// The "perfect" band inside the balanced zone is a UI-only refinement; the engine has no such notion.
 
 // A "perfect match" sits within this share of the threshold.
 export const PERFECT_SHARE = 1 / 3
@@ -14,23 +16,6 @@ export interface BottleneckReading {
   gpuScore: number | null
   gap: number
   perfect: boolean
-}
-
-export function topPart(slot: SlotRecommendation) {
-  return slot.recommendations.find((r) => r.rank === 1) ?? slot.recommendations[0]
-}
-
-// The PassMark spec the engine scores by (PerformanceScorer.ScoreCpu/ScoreGpu); without it the score is a heuristic guess.
-export function passMarkSpec(category: string, purpose: string): 'BenchmarkScore' | 'SingleThreadScore' | null {
-  if (category === 'Gpu') return 'BenchmarkScore'
-  if (category !== 'Cpu') return null
-  return purpose === 'Work' ? 'BenchmarkScore' : 'SingleThreadScore'
-}
-
-// Mirrors PerformanceScorer.TryBenchmarkScore: any numeric string counts, anything else falls back to the heuristic.
-export function hasPassMark(component: ComponentDto, spec: string | null): boolean {
-  const raw = spec && component.technicalSpecs[spec]?.trim()
-  return !!raw && !Number.isNaN(Number(raw))
 }
 
 function topFor(result: RecommendationResult, category: string) {
@@ -56,10 +41,7 @@ export function readBottleneck(result: RecommendationResult, threshold: number):
   }
   // Praise only real PassMark ratios on both sides, never a heuristic guess.
   const perfect =
-    status === 'balanced' &&
-    gap <= threshold * PERFECT_SHARE &&
-    hasPassMark(cpu.component, passMarkSpec('Cpu', result.purpose)) &&
-    hasPassMark(gpu.component, passMarkSpec('Gpu', result.purpose))
+    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu.scoreSource === 'Benchmark' && gpu.scoreSource === 'Benchmark'
   return { status, cpuScore, gpuScore, gap, perfect }
 }
 

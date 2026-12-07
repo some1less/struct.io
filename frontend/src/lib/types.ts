@@ -28,6 +28,7 @@ export interface ComponentDto {
 export interface RankedComponent {
   rank: number
   performanceScore: number // 0..1, sqrt-curved by the scorer
+  scoreSource: 'Benchmark' | 'Heuristic' // PassMark ratio or spec heuristic
   component: ComponentDto
 }
 

@@ -2,7 +2,6 @@ using Mapster;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
-using Struct.BLL.Core.Specs;
 using Struct.BLL.DTOs;
 using Struct.DAL.Models;
 using Struct.DAL.Repositories.Interfaces;
@@ -70,19 +69,19 @@ public class RecommendationEngine : IRecommendationEngine
                     {
                         Rank = 1,
                         Component = chosen.Adapt<ComponentDto>(),
-                        PerformanceScore = Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(chosen, purpose)), 3)
+                        PerformanceScore = Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(chosen, purpose)), 3),
+                        ScoreSource = _scorer.SourceOf(chosen, purpose)
                     }
                 }
             });
         }
 
-        var psuWatts = SpecReader.GetNumber(solution.Build.Psu?.TechnicalSpecs, Spec.Wattage, 0);
-        if (psuWatts > 0)
-            result.Power = new PowerFacts
-            {
-                PsuWatts = psuWatts,
-                RequiredWatts = Math.Ceiling(_compatibility.RequiredWattage(solution.Build))
-            };
+        var power = _compatibility.Power(solution.Build);
+        if (power is { PsuWatts: > 0 })
+        {
+            power.RequiredWatts = Math.Ceiling(power.RequiredWatts);
+            result.Power = power;
+        }
 
         result.Message = result.IsSuccess
             ? "Build generated successfully."
@@ -118,16 +117,20 @@ public class RecommendationEngine : IRecommendationEngine
         return pinned;
     }
 
-    // Swaps only this slot in the final build; the chosen part always counts.
+    // Swaps only this slot in the final build. Only parts scored the same way as the chosen one are compared;
+    // the chosen part is matched by Id (a pinned part is a different instance) and counted once.
     private (int OverallRank, int OverallCount) Rank(
         BuildSolution solution, Component chosen, IReadOnlyList<Component> candidates, Purpose purpose)
     {
-        var compatible = candidates
-            .Where(x => ReferenceEquals(x, chosen) || _compatibility.CheckCompatibility(solution.Build, x).IsCompatible)
+        var source = _scorer.SourceOf(chosen, purpose);
+        var chosenScore = _scorer.CalculateScore(chosen, purpose);
+        var others = candidates
+            .Where(x => x.Id != chosen.Id
+                        && _scorer.SourceOf(x, purpose) == source
+                        && _compatibility.CheckCompatibility(solution.Build, x).IsCompatible)
             .Select(x => _scorer.CalculateScore(x, purpose))
             .ToList();
-        var chosenScore = _scorer.CalculateScore(chosen, purpose);
 
-        return (1 + compatible.Count(x => x > chosenScore), compatible.Count);
+        return (1 + others.Count(x => x > chosenScore), others.Count + 1);
     }
 }

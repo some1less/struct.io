@@ -1,4 +1,5 @@
 // Display helpers: PLN money, category labels/icons, and per-category spec sheets.
+import type { SlotRecommendation } from './types'
 
 const plnFmt = (digits: number) =>
   new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always', minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -9,6 +10,10 @@ const plnGrosze = plnFmt(2)
 export function formatPln(value: number): string {
   const rounded = Math.round(value * 100) / 100
   return (Number.isInteger(rounded) ? plnWhole : plnGrosze).format(rounded)
+}
+
+export function topPart(slot: SlotRecommendation) {
+  return slot.recommendations.find((r) => r.rank === 1) ?? slot.recommendations[0]
 }
 
 // Rendered as a link, so anything but https (e.g. a javascript: URL in a hand-edited catalog) is dropped.

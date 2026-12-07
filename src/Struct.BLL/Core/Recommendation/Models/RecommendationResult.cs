@@ -1,3 +1,5 @@
+using Struct.BLL.Core.Compatibility;
+
 namespace Struct.BLL.Core.Recommendation.Models;
 
 public class RecommendationResult

@@ -6,6 +6,6 @@ public interface ICompatibilityEngine
 {
     CompatibilityResult CheckCompatibility(BuildContext currentBuild, Component candidate);
 
-    /// <summary>Watts the build needs, headroom included.</summary>
-    double RequiredWattage(BuildContext build);
+    /// <summary>The PSU's watts against what the build needs, headroom included; null when the PSU has no usable wattage.</summary>
+    PowerFacts? Power(BuildContext build);
 }

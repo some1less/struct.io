@@ -1,6 +1,9 @@
 import { balancePosition, PERFECT_SHARE, type BottleneckReading } from '@/lib/bottleneck'
 import { cn } from '@/lib/utils'
 
+// UI-only: the marker reads "near the limit" from this share of the threshold.
+const NEAR_LIMIT_SHARE = 0.8
+
 export function BalanceScale({ reading, threshold }: { reading: BottleneckReading; threshold: number }) {
   const { cpuScore, gpuScore, gap, perfect } = reading
   if (cpuScore == null || gpuScore == null) return null
@@ -35,7 +38,7 @@ export function BalanceScale({ reading, threshold }: { reading: BottleneckReadin
       <span className="mt-1.5 block text-[11px] text-muted">
         Difference {Math.round(gap * 100)} % · balanced up to {Math.round(threshold * 100)} %
         {perfect && <b className="font-semibold text-good"> · perfect match</b>}
-        {inside && gap >= 0.8 * threshold && <b className="font-semibold text-fg"> · near the limit</b>}
+        {inside && gap >= NEAR_LIMIT_SHARE * threshold && <b className="font-semibold text-fg"> · near the limit</b>}
       </span>
     </span>
   )

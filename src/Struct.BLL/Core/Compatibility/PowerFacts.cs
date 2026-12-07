@@ -1,4 +1,4 @@
-namespace Struct.BLL.Core.Recommendation.Models;
+namespace Struct.BLL.Core.Compatibility;
 
 public class PowerFacts
 {

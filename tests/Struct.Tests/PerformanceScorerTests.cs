@@ -132,4 +132,42 @@ public class PerformanceScorerTests
         // No BenchmarkScore spec ⇒ heuristic path still runs (purpose-aware, non-zero).
         Assert.True(_scorer.CalculateScore(X3dCpu(), Purpose.Gaming) > 0);
     }
+
+    // ---- SourceOf ----
+
+    [Fact]
+    public void SourceOf_Cpu_FollowsThePurposesSpec()
+    {
+        Component c = ComponentBuilder.New(Category.Cpu, "anything").Spec("SingleThreadScore", "0.8");
+
+        Assert.Equal(ScoreSource.Benchmark, _scorer.SourceOf(c, Purpose.Gaming));
+        Assert.Equal(ScoreSource.Benchmark, _scorer.SourceOf(c, Purpose.Office));
+        Assert.Equal(ScoreSource.Heuristic, _scorer.SourceOf(c, Purpose.Work));
+    }
+
+    [Fact]
+    public void SourceOf_Gpu_WithBenchmarkScore_IsBenchmark()
+    {
+        Component c = ComponentBuilder.New(Category.Gpu, "anything").Spec("BenchmarkScore", "0.5");
+
+        Assert.Equal(ScoreSource.Benchmark, _scorer.SourceOf(c, Purpose.Gaming));
+    }
+
+    [Fact]
+    public void SourceOf_MissingOrUnparsableScore_IsHeuristic()
+    {
+        Component none = ComponentBuilder.New(Category.Gpu, "anything");
+        Component junk = ComponentBuilder.New(Category.Gpu, "anything").Spec("BenchmarkScore", "n/a");
+
+        Assert.Equal(ScoreSource.Heuristic, _scorer.SourceOf(none));
+        Assert.Equal(ScoreSource.Heuristic, _scorer.SourceOf(junk));
+    }
+
+    [Fact]
+    public void SourceOf_CategoryWithoutBenchmarkPath_IsHeuristic_EvenWithTheSpec()
+    {
+        Component ram = ComponentBuilder.New(Category.Ram, "anything").Spec("BenchmarkScore", "0.9");
+
+        Assert.Equal(ScoreSource.Heuristic, _scorer.SourceOf(ram));
+    }
 }
