@@ -10,6 +10,7 @@ const partial: RecommendationResult = {
   message: 'Partial build',
   slots: [],
   failedSlots: [{ category: 'Case', reason: 'No compatible case within budget' }],
+  power: null,
 }
 
 function respond(status: number, body: unknown) {

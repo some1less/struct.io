@@ -129,15 +129,20 @@ public class CompatibilityEngine : ICompatibilityEngine
         }
     }
     
+    public double RequiredWattage(BuildContext build)
+    {
+        double cpuTdp = SpecReader.GetNumber(build.Cpu?.TechnicalSpecs, Spec.Tdp, 65); // default if unknown
+        double gpuTdp = SpecReader.GetNumber(build.Gpu?.TechnicalSpecs, Spec.Tdp, build.Gpu != null ? 200 : 0);
+
+        return (cpuTdp + gpuTdp + _settings.PsuBaseLoadWatts) * _settings.PsuHeadroom;
+    }
+
     private void CheckPowerCompatibility(BuildContext build, CompatibilityResult result)
     {
         if (build.Psu == null) return;
 
         double psuWattage = SpecReader.GetNumber(build.Psu?.TechnicalSpecs, Spec.Wattage, 0);
-        double cpuTdp = SpecReader.GetNumber(build.Cpu?.TechnicalSpecs, Spec.Tdp, 65); // default if unknown
-        double gpuTdp = SpecReader.GetNumber(build.Gpu?.TechnicalSpecs, Spec.Tdp, build.Gpu != null ? 200 : 0);
-
-        double requiredWattage = (cpuTdp + gpuTdp + _settings.PsuBaseLoadWatts) * _settings.PsuHeadroom;
+        double requiredWattage = RequiredWattage(build);
 
         if (psuWattage < requiredWattage)
         {

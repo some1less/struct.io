@@ -2,6 +2,7 @@ using Mapster;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Specs;
 using Struct.BLL.DTOs;
 using Struct.DAL.Models;
 using Struct.DAL.Repositories.Interfaces;
@@ -53,8 +54,12 @@ public class RecommendationEngine : IRecommendationEngine
             var chosen = solution.Build[category];
             if (chosen == null) continue;
 
+            var (overallRank, overallCount) = Rank(solution, chosen, candidates[category], purpose);
+
             result.Slots.Add(new SlotRecommendation
             {
+                OverallRank = overallRank,
+                OverallCount = overallCount,
                 Category = category.ToString(),
                 IsPinned = pinned.Contains(chosen),
                 AllocatedBudget = Math.Round(solution.AllocatedBudgets[category], 2, MidpointRounding.AwayFromZero),
@@ -70,6 +75,14 @@ public class RecommendationEngine : IRecommendationEngine
                 }
             });
         }
+
+        var psuWatts = SpecReader.GetNumber(solution.Build.Psu?.TechnicalSpecs, Spec.Wattage, 0);
+        if (psuWatts > 0)
+            result.Power = new PowerFacts
+            {
+                PsuWatts = psuWatts,
+                RequiredWatts = Math.Ceiling(_compatibility.RequiredWattage(solution.Build))
+            };
 
         result.Message = result.IsSuccess
             ? "Build generated successfully."
@@ -103,5 +116,18 @@ public class RecommendationEngine : IRecommendationEngine
             throw new InvalidPinnedPartsException(
                 $"Pinned parts cost {Money.Zl(total)}, {Money.Zl(total - request.Budget)} more than the {Money.Zl(request.Budget)} budget.");
         return pinned;
+    }
+
+    // Swaps only this slot in the final build; the chosen part always counts.
+    private (int OverallRank, int OverallCount) Rank(
+        BuildSolution solution, Component chosen, IReadOnlyList<Component> candidates, Purpose purpose)
+    {
+        var compatible = candidates
+            .Where(x => ReferenceEquals(x, chosen) || _compatibility.CheckCompatibility(solution.Build, x).IsCompatible)
+            .Select(x => _scorer.CalculateScore(x, purpose))
+            .ToList();
+        var chosenScore = _scorer.CalculateScore(chosen, purpose);
+
+        return (1 + compatible.Count(x => x > chosenScore), compatible.Count);
     }
 }
