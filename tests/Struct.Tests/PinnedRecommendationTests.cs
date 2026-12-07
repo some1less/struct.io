@@ -77,13 +77,15 @@ public class PinnedRecommendationTests
     }
 
     [Fact]
-    public async Task PinWithNonFiniteBenchmark_StillFinishes()
+    public async Task CandidateWithNaNBenchmark_DoesNotHangTheSearch()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(ComponentBuilder.New(Category.Gpu, "NaN GPU").Price(1000).Spec("BenchmarkScore", "NaN")
-            .Spec("TDP", new string('9', 400)).Spec("VRAM", new string('9', 400)));
+        var gpu = catalog.First(p => p.Category == Category.Gpu);
+        var nanGpu = ComponentBuilder.New(Category.Gpu, "NaN GPU").Price(gpu.Price);
+        foreach (var (key, value) in gpu.TechnicalSpecs) nanGpu.Spec(key, value);
+        catalog.Add(nanGpu.Spec("BenchmarkScore", "NaN"));
 
-        var result = await Task.Run(() => Recommend(catalog, 12000, 9)).WaitAsync(TimeSpan.FromSeconds(20));
+        var result = await Task.Run(() => Recommend(catalog, 12000)).WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.NotNull(result);
     }

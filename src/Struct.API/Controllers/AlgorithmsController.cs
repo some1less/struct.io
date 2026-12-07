@@ -37,7 +37,7 @@ public class AlgorithmsController : ControllerBase
         if (request.Budget < _settings.MinBudget)
         {
             return BadRequest(
-                new { Message = $"Budget is too low. Minimum budget for a valid PC build is {_settings.MinBudget} PLN." });
+                new { Message = $"Budget is too low. Minimum budget for a valid PC build is {Money.Zl(_settings.MinBudget)}." });
         }
 
         if (request.Budget > MaxBudget)
