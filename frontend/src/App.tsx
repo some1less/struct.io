@@ -71,7 +71,7 @@ export default function App() {
           },
           (e: unknown) => {
             setResult(null)
-            setBuiltFor(null)
+            setBuiltFor(req)
             setError(e instanceof Error ? e.message : 'Something went wrong.')
           },
         )
@@ -185,21 +185,20 @@ export default function App() {
           </div>
         )}
 
-        {error && (
-          <div role="alert" className="flex items-center gap-2 rounded-xl border border-bad/30 bg-bad/5 p-4 text-sm text-bad">
-            <AlertCircle size={16} aria-hidden />
-            {error}
-          </div>
-        )}
-
-        {result && config && (
+        {(error || (result && config)) && (
           <div className={cn('flex flex-col gap-2 transition-opacity', outdated && 'opacity-50')}>
             {outdated && (
               <p role="status" className="text-center text-sm text-muted">
                 Inputs changed — press Build it
               </p>
             )}
-            <Result result={result} config={config} />
+            {error && (
+              <div role="alert" className="flex items-center gap-2 rounded-xl border border-bad/30 bg-bad/5 p-4 text-sm text-bad">
+                <AlertCircle size={16} aria-hidden />
+                {error}
+              </div>
+            )}
+            {result && config && <Result result={result} config={config} />}
           </div>
         )}
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getAllComponents, getRecommendation } from './api'
+import { getAllComponents, getComponent, getRecommendation } from './api'
 import type { RecommendationResult } from './types'
 
 const partial: RecommendationResult = {
@@ -42,5 +42,19 @@ describe('getAllComponents', () => {
     vi.stubGlobal('fetch', fetchMock)
     await expect(getAllComponents()).resolves.toHaveLength(101)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('getComponent', () => {
+  it('treats any 4xx as a part that is gone', async () => {
+    respond(400, {})
+    await expect(getComponent(99999999999)).resolves.toBeNull()
+    respond(404, {})
+    await expect(getComponent(5)).resolves.toBeNull()
+  })
+
+  it('throws on a server error, so saved pins are kept', async () => {
+    respond(500, {})
+    await expect(getComponent(5)).rejects.toThrow()
   })
 })

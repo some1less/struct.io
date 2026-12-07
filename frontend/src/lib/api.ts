@@ -37,10 +37,10 @@ export async function getRecommendation(
   return (await res.json()) as RecommendationResult
 }
 
-// null when the part is gone (404), e.g. after a catalog reseed.
+// null when the part is gone, e.g. after a catalog reseed; a hand-edited id like 1.5 gets 400, not 404.
 export async function getComponent(id: number): Promise<ComponentDto | null> {
   const res = await fetch(`${API_BASE}/api/components/${id}`)
-  if (res.status === 404) return null
+  if (res.status >= 400 && res.status < 500) return null
   if (!res.ok) throw new Error(`Could not load part ${id} (${res.status})`)
   return (await res.json()) as ComponentDto
 }

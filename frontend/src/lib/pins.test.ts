@@ -116,6 +116,12 @@ describe('saved pins', () => {
     expect(loadPins(memory('[1,null,{"id":"x"}]'))).toEqual([])
   })
 
+  it('keeps one pin per slot from hand-edited data', () => {
+    const store = memory()
+    savePins([part(1, 'Cpu', 'A'), part(2, 'Cpu', 'B'), part(3, 'Gpu', 'G'), part(3, 'Gpu', 'G')], store)
+    expect(loadPins(store).map((p) => p.id)).toEqual([2, 3])
+  })
+
   it('survives a storage that throws', () => {
     const broken = {
       getItem: () => {

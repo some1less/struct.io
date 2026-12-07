@@ -225,6 +225,7 @@ export function PinOptions({
                             id="pin-results"
                             role="listbox"
                             aria-label="Matching parts"
+                            tabIndex={-1}
                             className="max-h-72 overflow-y-auto overscroll-contain scroll-smooth py-1 motion-reduce:scroll-auto"
                           >
                             {groups.map((g) => (
