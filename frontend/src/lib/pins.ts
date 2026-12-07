@@ -113,7 +113,7 @@ export async function refreshPins(
 export function loadPins(storage?: Pick<Storage, 'getItem'>): ComponentDto[] {
   try {
     const parsed: unknown = JSON.parse((storage ?? localStorage).getItem(PINS_KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isPart).reduce(pinPart, []) : []
+    return Array.isArray(parsed) ? parsed.filter(isPart).reduce<ComponentDto[]>((pins, p) => pinPart(pins, p), []) : []
   } catch {
     return []
   }
