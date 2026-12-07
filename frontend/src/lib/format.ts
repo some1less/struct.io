@@ -1,13 +1,14 @@
 // Display helpers: PLN money, category labels/icons, and per-category spec sheets.
 
-const plnFmt = new Intl.NumberFormat('pl-PL', {
-  style: 'currency',
-  currency: 'PLN',
-  maximumFractionDigits: 0,
-})
+const plnFmt = (digits: number) =>
+  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always', minimumFractionDigits: digits, maximumFractionDigits: digits })
+const plnWhole = plnFmt(0)
+const plnGrosze = plnFmt(2)
 
+// Whole amounts show no grosze, so row prices and a total of 8903.5 still add up on screen.
 export function formatPln(value: number): string {
-  return plnFmt.format(Math.round(value))
+  const rounded = Math.round(value * 100) / 100
+  return (Number.isInteger(rounded) ? plnWhole : plnGrosze).format(rounded)
 }
 
 // Rendered as a link, so anything but https (e.g. a javascript: URL in a hand-edited catalog) is dropped.

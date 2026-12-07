@@ -34,10 +34,15 @@ public class ExactBuildSolver : IBuildSolver
     {
         var (candidatesByCategory, profile, purpose, budget) = problem;
         // CPU and GPU first: once both are decided the bottleneck penalty is fixed, so the bound can count it.
-        var categories = profile.Sequence.OrderBy(c => c is Category.Cpu or Category.Gpu ? 0 : 1).ToList();
+        var categories = profile.Sequence.Where(c => !problem.IsPinned(c)).OrderBy(c => c is Category.Cpu or Category.Gpu ? 0 : 1).ToList();
         int penaltyKnownAt = categories.Count(c => c is Category.Cpu or Category.Gpu);
         var weights = profile.Weights;
         int n = categories.Count;
+        var start = problem.StartBuild();
+        int pinnedCount = start.Components.Count();
+        decimal pinnedPrice = problem.Pinned.Sum(p => p.Price);
+        double pinnedWeighted = profile.Sequence.Where(c => start[c] != null)
+            .Sum(c => weights[c] * _scorer.CalculateScore(start[c]!, purpose));
 
         // Each category's top-K by score, best first, and its cheapest price.
         var pools = new List<(Component Part, double Score)>[n];
@@ -54,7 +59,7 @@ public class ExactBuildSolver : IBuildSolver
         var minSuffix = new decimal[n + 1];
         for (int i = n - 1; i >= 0; i--) minSuffix[i] = minSuffix[i + 1] + minPrice[i];
 
-        var bestBuild = new BuildContext();
+        var bestBuild = start;
         int bestFilled = -1;
         double bestObjective = double.NegativeInfinity;
         if (_seed != null)
@@ -72,7 +77,7 @@ public class ExactBuildSolver : IBuildSolver
         {
             // Against a complete incumbent a branch only counts if it fills every remaining slot, so each part
             // must also leave room for the cheapest part of every other remaining slot.
-            bool fillAll = bestFilled == n;
+            bool fillAll = bestFilled == n + pinnedCount;
             double bound = 0;
             for (int i = idx; i < n; i++)
             {
@@ -132,19 +137,19 @@ public class ExactBuildSolver : IBuildSolver
             Recurse(idx + 1, partial, spent, weightedSoFar, filled);
         }
 
-        Recurse(0, new BuildContext(), 0m, 0.0, 0);
+        Recurse(0, start, pinnedPrice, pinnedWeighted, pinnedCount);
         return new BuildSolution
         {
             Build = bestBuild,
             TimedOut = timedOut,
-            AllocatedBudgets = weights.ToDictionary(w => w.Key, w => budget * (decimal)w.Value),
+            AllocatedBudgets = problem.NominalBudgets(),
             FailedSlots = profile.Sequence.Where(c => bestBuild[c] == null)
                 .Select(c => new FailedSlot
                 {
                     Category = c.ToString(),
                     Reason = timedOut && candidatesByCategory.GetValueOrDefault(c)?.Count > 0
                         ? $"The search stopped at its time limit before it found a {c} that fits."
-                        : $"No compatible {c} fits within {budget:F2} PLN alongside the rest of the build."
+                        : $"No compatible {c} fits within {Money.Zl(budget)} alongside the rest of the build."
                 })
                 .ToList()
         };
