@@ -16,6 +16,8 @@ public class CachingScorerTests
             Calls++;
             return component.Name.Length + (purpose == Purpose.Work ? 100 : 0);
         }
+
+        public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) => ScoreSource.Heuristic;
     }
 
     [Fact]

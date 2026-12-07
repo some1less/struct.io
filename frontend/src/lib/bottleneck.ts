@@ -1,7 +1,12 @@
-import type { AppConfig, Purpose, RecommendationResult } from './types'
+import { topPart } from './format'
+import type { RecommendationResult } from './types'
 
-// Reproduces the engine's CPU<->GPU bottleneck term (BuildObjective / ObjectiveSettings):
+// Reads the engine's CPU<->GPU bottleneck term (BuildObjective / ObjectiveSettings):
 //   gap = |cpuScore - gpuScore|, penalty applies once gap exceeds the configured threshold.
+// The "perfect" band inside the balanced zone is a UI-only refinement; the engine has no such notion.
+
+// A "perfect match" sits within this share of the threshold.
+export const PERFECT_SHARE = 1 / 3
 
 export type BottleneckStatus = 'balanced' | 'cpu-bound' | 'gpu-bound' | 'unknown'
 
@@ -10,41 +15,34 @@ export interface BottleneckReading {
   cpuScore: number | null
   gpuScore: number | null
   gap: number
+  perfect: boolean
 }
 
-function scoreFor(result: RecommendationResult, category: string): number | null {
-  const slot = result.slots.find(
-    (s) => s.category.toLowerCase() === category.toLowerCase(),
-  )
-  const top = slot?.recommendations.find((r) => r.rank === 1) ?? slot?.recommendations[0]
-  return top ? top.performanceScore : null
+function topFor(result: RecommendationResult, category: string) {
+  const slot = result.slots.find((s) => s.category.toLowerCase() === category.toLowerCase())
+  return slot && topPart(slot)
 }
 
-export function readBottleneck(
-  result: RecommendationResult,
-  threshold: number,
-): BottleneckReading {
-  const cpuScore = scoreFor(result, 'Cpu')
-  const gpuScore = scoreFor(result, 'Gpu')
-
-  if (cpuScore === null || gpuScore === null) {
-    return { status: 'unknown', cpuScore, gpuScore, gap: 0 }
+// Gaming only: Work rates the CPU on multi-thread, which does not compare with the GPU score (#43).
+export function readBottleneck(result: RecommendationResult, threshold: number): BottleneckReading | null {
+  if (result.purpose !== 'Gaming') return null
+  const cpu = topFor(result, 'Cpu')
+  const gpu = topFor(result, 'Gpu')
+  if (!cpu || !gpu) {
+    return { status: 'unknown', cpuScore: cpu?.performanceScore ?? null, gpuScore: gpu?.performanceScore ?? null, gap: 0, perfect: false }
   }
 
+  const cpuScore = cpu.performanceScore
+  const gpuScore = gpu.performanceScore
   const gap = Math.abs(cpuScore - gpuScore)
   let status: BottleneckStatus = 'balanced'
   if (gap > threshold) {
     status = cpuScore > gpuScore ? 'gpu-bound' : 'cpu-bound'
   }
-  return { status, cpuScore, gpuScore, gap }
-}
-
-// The engine leaves some purposes (Office) out of the penalty, so the meter would judge what it ignores.
-export function shouldShowBottleneck(
-  config: AppConfig | null,
-  result: RecommendationResult | null,
-): boolean {
-  return !!config && !!result && config.bottleneckPurposes.includes(result.purpose as Purpose)
+  // Praise only real PassMark ratios on both sides, never a heuristic guess.
+  const perfect =
+    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu.scoreSource === 'Benchmark' && gpu.scoreSource === 'Benchmark'
+  return { status, cpuScore, gpuScore, gap, perfect }
 }
 
 export const STATUS_LABEL: Record<BottleneckStatus, string> = {
@@ -55,15 +53,22 @@ export const STATUS_LABEL: Record<BottleneckStatus, string> = {
 }
 
 export const STATUS_BLURB: Record<BottleneckStatus, string> = {
-  balanced: 'CPU and GPU are well-matched — neither holds the other back.',
-  'cpu-bound': 'The GPU outclasses the CPU; the processor may limit frame rates.',
-  'gpu-bound': 'The CPU outclasses the GPU; the graphics card is the limiting factor.',
-  unknown: 'A CPU and GPU are both required to assess balance.',
+  balanced: 'Processor and graphics card are a good match. Neither holds the other back.',
+  'cpu-bound': 'The graphics card is much stronger than the processor. In games, the processor will hold it back.',
+  'gpu-bound': 'The processor is much stronger than the graphics card. In games, the graphics card will set the speed.',
+  unknown: 'We need both a processor and a graphics card to judge the balance.',
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+
+// Percent along the balance meter: 50 = equal, the middle third (±threshold) is the balanced zone,
+// right = the CPU outclasses the GPU (gpu-bound), left = cpu-bound.
+export function balancePosition(cpuScore: number, gpuScore: number, threshold: number): number {
+  return clamp(50 + ((cpuScore - gpuScore) / (3 * threshold)) * 50, 2, 98)
 }
 
 // A partial build can lack the GPU; "Not enough data" would hide that.
-export function balanceLabel(result: RecommendationResult, threshold: number): string {
-  const reading = readBottleneck(result, threshold)
+export function balanceLabel(reading: BottleneckReading): string {
   return reading.status === 'unknown' && reading.gpuScore === null && reading.cpuScore !== null
     ? 'No GPU in build'
     : STATUS_LABEL[reading.status]

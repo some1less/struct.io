@@ -7,7 +7,6 @@ export interface AppConfig {
   minBudget: number
   purposes: Purpose[]
   bottleneckThreshold: number
-  bottleneckPurposes: Purpose[]
 }
 
 export interface RecommendationRequest {
@@ -29,6 +28,7 @@ export interface ComponentDto {
 export interface RankedComponent {
   rank: number
   performanceScore: number // 0..1, sqrt-curved by the scorer
+  scoreSource: 'Benchmark' | 'Heuristic' // PassMark ratio or spec heuristic
   component: ComponentDto
 }
 
@@ -36,6 +36,8 @@ export interface SlotRecommendation {
   category: string
   allocatedBudget: number
   isPinned: boolean
+  overallRank: number
+  overallCount: number
   recommendations: RankedComponent[]
 }
 
@@ -52,4 +54,5 @@ export interface RecommendationResult {
   message: string
   slots: SlotRecommendation[]
   failedSlots: FailedSlot[]
+  power: { psuWatts: number; requiredWatts: number } | null
 }

@@ -2,7 +2,9 @@ using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring;
 using Struct.DAL.Models;
+using Struct.DAL.Repositories.Interfaces;
 using Struct.Tests.TestSupport;
 
 namespace Struct.Tests;
@@ -156,5 +158,124 @@ public class RecommendationEngineTests
             Assert.True(compat.CheckCompatibility(ctx, comp).IsCompatible, $"{slot.Category} incompatible");
             ctx.Assign(comp);
         }
+    }
+
+    private static Component Gpu(string name, decimal price, string length = "240") =>
+        ComponentBuilder.New(Category.Gpu, name).Price(price).Spec("TDP", "200").Spec("Length", length).Spec("VRAM", "12");
+
+    private static async Task<RecommendationResult> Recommend(IEnumerable<Component> catalog) =>
+        await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
+
+    [Fact]
+    public async Task BetterButUnaffordablePart_IsCountedAboveChosen()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(Gpu("NVIDIA RTX 4090", 20000));
+
+        var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
+
+        Assert.Equal("NVIDIA RTX 4070", gpu.Recommendations[0].Component.Name);
+        Assert.Equal(2, gpu.OverallRank);
+        Assert.Equal(2, gpu.OverallCount);
+    }
+
+    [Fact]
+    public async Task CheaperWeakerPart_IsCounted_BelowChosen()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(Gpu("NVIDIA RTX 4060", 1000));
+
+        var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
+
+        Assert.Equal("NVIDIA RTX 4070", gpu.Recommendations[0].Component.Name);
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(2, gpu.OverallCount);
+    }
+
+    [Fact]
+    public async Task IncompatibleBetterPart_IsNotCounted()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(Gpu("NVIDIA RTX 4090", 2700, length: "500"));
+
+        var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
+
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(1, gpu.OverallCount);
+    }
+
+    [Fact]
+    public async Task Power_ReportsPsuAndRequiredWatts()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog());
+
+        Assert.NotNull(result.Power);
+        Assert.Equal(750, result.Power!.PsuWatts);
+        Assert.Equal(Math.Ceiling((120 + 200 + TestConfig.Compatibility.PsuBaseLoadWatts) * TestConfig.Compatibility.PsuHeadroom),
+            result.Power.RequiredWatts);
+    }
+
+    [Fact]
+    public async Task Power_IsNull_WhenPsuHasNoWattageSpec()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Single(c => c.Category == Category.Psu).TechnicalSpecs.Remove("Wattage");
+
+        var result = await Recommend(catalog);
+
+        Assert.Null(result.Power);
+    }
+
+    [Fact]
+    public async Task Rank_CountsOnlyPartsScoredTheSameWay()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        var benchmarked = Gpu("NVIDIA RTX 4090", 20000);
+        benchmarked.TechnicalSpecs["BenchmarkScore"] = "1";
+        catalog.Add(benchmarked);
+
+        var gpu = (await Recommend(catalog)).Slots.Single(s => s.Category == "Gpu");
+
+        Assert.Equal(ScoreSource.Heuristic, gpu.Recommendations[0].ScoreSource);
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(1, gpu.OverallCount);
+    }
+
+    [Fact]
+    public async Task Rank_CountsAPinnedChosenPartOnce_ByIdNotInstance()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(Gpu("NVIDIA RTX 4060", 1000));
+        var engine = new RecommendationEngine(new CloningRepository(new StubComponentRepository(catalog)),
+            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(), TestConfig.Recommendation);
+
+        var result = await engine.GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [2] });
+
+        var gpu = result.Slots.Single(s => s.Category == "Gpu");
+        Assert.True(gpu.IsPinned);
+        Assert.Equal(1, gpu.OverallRank);
+        Assert.Equal(2, gpu.OverallCount);
+    }
+
+    private sealed class CloningRepository(StubComponentRepository inner) : IComponentRepository
+    {
+        public async Task<Component?> GetByIdAsync(int id)
+        {
+            var c = await inner.GetByIdAsync(id);
+            return c == null ? null : new Component
+            {
+                Id = c.Id, Name = c.Name, Category = c.Category, Brand = c.Brand, Price = c.Price,
+                TechnicalSpecs = new Dictionary<string, string>(c.TechnicalSpecs!)
+            };
+        }
+
+        public Task AddAsync(Component entity) => inner.AddAsync(entity);
+        public void Update(Component entity) => inner.Update(entity);
+        public void Delete(Component entity) => inner.Delete(entity);
+        public Task SaveChangesAsync() => inner.SaveChangesAsync();
+        public Task<IEnumerable<Component>> GetPagedAsync(int page, int pageSize) => inner.GetPagedAsync(page, pageSize);
+        public Task<IEnumerable<Component>> GetByCategoryAsync(Category category, int page, int pageSize) =>
+            inner.GetByCategoryAsync(category, page, pageSize);
     }
 }

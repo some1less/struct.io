@@ -53,8 +53,12 @@ public class RecommendationEngine : IRecommendationEngine
             var chosen = solution.Build[category];
             if (chosen == null) continue;
 
+            var (overallRank, overallCount) = Rank(solution, chosen, candidates[category], purpose);
+
             result.Slots.Add(new SlotRecommendation
             {
+                OverallRank = overallRank,
+                OverallCount = overallCount,
                 Category = category.ToString(),
                 IsPinned = pinned.Contains(chosen),
                 AllocatedBudget = Math.Round(solution.AllocatedBudgets[category], 2, MidpointRounding.AwayFromZero),
@@ -65,10 +69,18 @@ public class RecommendationEngine : IRecommendationEngine
                     {
                         Rank = 1,
                         Component = chosen.Adapt<ComponentDto>(),
-                        PerformanceScore = Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(chosen, purpose)), 3)
+                        PerformanceScore = Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(chosen, purpose)), 3),
+                        ScoreSource = _scorer.SourceOf(chosen, purpose)
                     }
                 }
             });
+        }
+
+        var power = _compatibility.Power(solution.Build);
+        if (power is { PsuWatts: > 0 })
+        {
+            power.RequiredWatts = Math.Ceiling(power.RequiredWatts);
+            result.Power = power;
         }
 
         result.Message = result.IsSuccess
@@ -103,5 +115,22 @@ public class RecommendationEngine : IRecommendationEngine
             throw new InvalidPinnedPartsException(
                 $"Pinned parts cost {Money.Zl(total)}, {Money.Zl(total - request.Budget)} more than the {Money.Zl(request.Budget)} budget.");
         return pinned;
+    }
+
+    // Swaps only this slot in the final build. Only parts scored the same way as the chosen one are compared;
+    // the chosen part is matched by Id (a pinned part is a different instance) and counted once.
+    private (int OverallRank, int OverallCount) Rank(
+        BuildSolution solution, Component chosen, IReadOnlyList<Component> candidates, Purpose purpose)
+    {
+        var source = _scorer.SourceOf(chosen, purpose);
+        var chosenScore = _scorer.CalculateScore(chosen, purpose);
+        var others = candidates
+            .Where(x => x.Id != chosen.Id
+                        && _scorer.SourceOf(x, purpose) == source
+                        && _compatibility.CheckCompatibility(solution.Build, x).IsCompatible)
+            .Select(x => _scorer.CalculateScore(x, purpose))
+            .ToList();
+
+        return (1 + others.Count(x => x > chosenScore), others.Count + 1);
     }
 }

@@ -8,5 +8,11 @@ public class SlotRecommendation
 
     /// <summary>The chosen part's price as a fraction of the build's total.</summary>
     public decimal PriceShare { get; set; }
+
+    /// <summary>1 + compatible parts with a strictly higher score, ignoring price.</summary>
+    public int OverallRank { get; set; }
+
+    /// <summary>Size of the compatible pool, the chosen part included.</summary>
+    public int OverallCount { get; set; }
     public List<RankedComponent> Recommendations { get; set; } = new();
 }

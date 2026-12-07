@@ -12,4 +12,6 @@ public sealed class FixedScorer : IPerformanceScorer
 
     public double CalculateScore(Component component, Purpose purpose = Purpose.Gaming) =>
         _scores.TryGetValue(component.Name, out var s) ? s : 0.0;
+
+    public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) => ScoreSource.Heuristic;
 }

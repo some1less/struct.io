@@ -1,3 +1,5 @@
+using Struct.BLL.Core.Compatibility;
+
 namespace Struct.BLL.Core.Recommendation.Models;
 
 public class RecommendationResult
@@ -7,6 +9,7 @@ public class RecommendationResult
     public decimal ActualTotalPrice { get; set; }
     public bool IsSuccess { get; set; }
     public string Message { get; set; } = string.Empty;
+    public PowerFacts? Power { get; set; }
     public List<SlotRecommendation> Slots { get; set; } = new();
     public List<FailedSlot> FailedSlots { get; set; } = new();
 }

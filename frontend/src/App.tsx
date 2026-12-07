@@ -19,12 +19,15 @@ import {
 } from 'lucide-react'
 import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult, SlotRecommendation } from '@/lib/types'
 import { getComponent, getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
-import { balanceLabel, shouldShowBottleneck } from '@/lib/bottleneck'
-import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet } from '@/lib/format'
+import { balanceLabel, readBottleneck, STATUS_BLURB, type BottleneckStatus } from '@/lib/bottleneck'
+import { explainSlot, type Reason } from '@/lib/explain'
+import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet, topPart } from '@/lib/format'
 import { inputsChanged } from '@/lib/outdated'
 import { loadPins, refreshPins, savePins } from '@/lib/pins'
 import { PinOptions } from '@/components/pin-options'
 import { Slider } from '@/components/ui/slider'
+import { Tip } from '@/components/ui/tip'
+import { BalanceScale } from '@/components/ui/balance-scale'
 import { cn } from '@/lib/utils'
 
 const MAX_BUDGET = 25000
@@ -217,18 +220,43 @@ export default function App() {
 function Result({ result, config }: { result: RecommendationResult; config: AppConfig }) {
   const slots = [...result.slots].sort((a, b) => sortByCategory(a.category) - sortByCategory(b.category))
   const spent = Math.min(100, (result.actualTotalPrice / result.totalBudget) * 100)
-  const balance = shouldShowBottleneck(config, result) ? balanceLabel(result, config.bottleneckThreshold) : null
+  const reading = readBottleneck(result, config.bottleneckThreshold)
+  const purpose = PURPOSE_LABEL[result.purpose as Purpose] ?? result.purpose
 
   return (
-    <section className="card overflow-hidden">
+    <section className="card">
       <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('chip', result.isSuccess ? 'text-good' : 'text-warn')}>
-            <span className={cn('h-1.5 w-1.5 rounded-full', result.isSuccess ? 'bg-good' : 'bg-warn')} />
+          <Tip
+            className={result.isSuccess ? 'bg-good/10 text-good' : 'bg-bad/10 text-bad'}
+            tip={
+              result.isSuccess
+                ? 'All parts were found and they work together.'
+                : 'Some parts could not be found within this budget.'
+            }
+          >
+            <span className={cn('h-1.5 w-1.5 rounded-full', result.isSuccess ? 'bg-good' : 'bg-bad')} />
             {result.isSuccess ? 'Complete build' : 'Partial build'}
-          </span>
-          <span className="chip text-muted">{PURPOSE_LABEL[result.purpose as Purpose] ?? result.purpose}</span>
-          {balance && <span className="chip text-muted">{balance}</span>}
+          </Tip>
+          <Tip
+            className="text-muted"
+            tip="The use you selected. It decides which parts get more of the budget."
+          >
+            For {purpose.toLowerCase()}
+          </Tip>
+          {reading && (
+            <Tip
+              className={BALANCE_CLASS[reading.status]}
+              tip={
+                <>
+                  {STATUS_BLURB[reading.status]}
+                  <BalanceScale reading={reading} threshold={config.bottleneckThreshold} />
+                </>
+              }
+            >
+              {balanceLabel(reading)}
+            </Tip>
+          )}
         </div>
 
         <div className="mt-5 flex items-baseline justify-between">
@@ -245,12 +273,12 @@ function Result({ result, config }: { result: RecommendationResult; config: AppC
       </h2>
       <ul className="divide-y divide-line">
         {slots.map((slot) => (
-          <PartRow key={slot.category} slot={slot} />
+          <PartRow key={slot.category} slot={slot} reason={explainSlot(slot, result, reading)} />
         ))}
       </ul>
 
       {result.failedSlots.length > 0 && (
-        <div className="border-t border-line bg-warn/5 px-5 py-4 text-sm sm:px-6">
+        <div className="rounded-b-[1.25rem] border-t border-line bg-warn/5 px-5 py-4 text-sm sm:px-6">
           <p className="font-medium text-warn">Could not fill</p>
           <ul className="mt-1 space-y-1 text-muted">
             {result.failedSlots.map((f) => (
@@ -265,12 +293,19 @@ function Result({ result, config }: { result: RecommendationResult; config: AppC
   )
 }
 
-function PartRow({ slot }: { slot: SlotRecommendation }) {
-  const top = slot.recommendations.find((r) => r.rank === 1) ?? slot.recommendations[0]
+const BALANCE_CLASS: Record<BottleneckStatus, string> = {
+  balanced: 'bg-good/10 text-good',
+  'cpu-bound': 'bg-yellow-100 text-yellow-800',
+  'gpu-bound': 'bg-yellow-100 text-yellow-800',
+  unknown: 'text-muted',
+}
+
+function PartRow({ slot, reason }: { slot: SlotRecommendation; reason: Reason | null }) {
+  const top = topPart(slot)
   if (!top) return null
   const Icon = CATEGORY_ICON[slot.category] ?? Box
   const part = top.component
-  const specs = specSheet(slot.category, part.technicalSpecs ?? {})
+  const specs = specSheet(slot.category, part.technicalSpecs)
     .slice(0, 3)
     // A bare number ("14") means nothing without its label; values with units or words read on their own.
     .map((s) => (/^[\d.,]+$/.test(s.value) ? `${s.label} ${s.value}` : s.value))
@@ -292,6 +327,13 @@ function PartRow({ slot }: { slot: SlotRecommendation }) {
           {part.name}
         </p>
         {specs && <p className="truncate text-xs text-muted">{specs}</p>}
+        {reason && (
+          <div data-testid="part-reasons" className="mt-1.5">
+            <Tip className="bg-good/10 text-good" tip={reason.tip}>
+              {reason.label}
+            </Tip>
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <span className="text-sm font-medium tabular-nums text-fg">{formatPln(part.price)}</span>

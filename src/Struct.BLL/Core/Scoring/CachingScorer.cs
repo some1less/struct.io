@@ -16,4 +16,6 @@ public sealed class CachingScorer : IPerformanceScorer
             _scores[(component, purpose)] = score = _inner.CalculateScore(component, purpose);
         return score;
     }
+
+    public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) => _inner.SourceOf(component, purpose);
 }
