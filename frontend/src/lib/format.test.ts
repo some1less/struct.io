@@ -18,12 +18,12 @@ describe('formatPln', () => {
   const plain = (v: number) => formatPln(v).replace(/\s/g, ' ')
 
   it('shows whole amounts without grosze', () => {
-    expect(plain(8903)).toBe('8903 zł')
-    expect(plain(8903.004)).toBe('8903 zł')
+    expect(plain(8903)).toBe('8 903 zł')
+    expect(plain(8903.004)).toBe('8 903 zł')
   })
 
   it('shows grosze when the amount is not whole', () => {
-    expect(plain(8903.5)).toBe('8903,50 zł')
+    expect(plain(8903.5)).toBe('8 903,50 zł')
     expect(plain(531.69)).toBe('531,69 zł')
   })
 })

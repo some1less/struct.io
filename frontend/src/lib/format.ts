@@ -1,7 +1,7 @@
 // Display helpers: PLN money, category labels/icons, and per-category spec sheets.
 
 const plnFmt = (digits: number) =>
-  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', minimumFractionDigits: digits, maximumFractionDigits: digits })
+  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always', minimumFractionDigits: digits, maximumFractionDigits: digits })
 const plnWhole = plnFmt(0)
 const plnGrosze = plnFmt(2)
 

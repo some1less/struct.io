@@ -37,6 +37,14 @@ export async function getRecommendation(
   return (await res.json()) as RecommendationResult
 }
 
+// null when the part is gone (404), e.g. after a catalog reseed.
+export async function getComponent(id: number): Promise<ComponentDto | null> {
+  const res = await fetch(`${API_BASE}/api/components/${id}`)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Could not load part ${id} (${res.status})`)
+  return (await res.json()) as ComponentDto
+}
+
 // The API caps pageSize at 100; the catalog is small enough to load whole for client-side search.
 export async function getAllComponents(): Promise<ComponentDto[]> {
   const all: ComponentDto[] = []

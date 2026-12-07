@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadPins, pinPart, pinsTotal, savePins, searchParts, slotOf, unpinPart } from './pins'
+import { loadPins, pinPart, pinsTotal, refreshPins, savePins, searchParts, slotOf, unpinPart } from './pins'
 import type { ComponentDto } from './types'
 
 const part = (id: number, category: string, name: string, brand = 'Acme'): ComponentDto => ({
@@ -127,5 +127,21 @@ describe('saved pins', () => {
     }
     expect(loadPins(broken)).toEqual([])
     expect(() => savePins([], broken)).not.toThrow()
+  })
+})
+
+describe('refreshPins', () => {
+  const catalog = new Map([
+    [1, { ...part(1, 'Cpu', 'A'), price: 120 }],
+    [2, part(2, 'Gpu', 'Other part after reseed')],
+  ])
+  const fetchPart = (id: number) => Promise.resolve(catalog.get(id) ?? null)
+
+  it('keeps a pin with the same name and takes the current price', async () => {
+    expect(await refreshPins([part(1, 'Cpu', 'A')], fetchPart)).toEqual([catalog.get(1)])
+  })
+
+  it('drops a pin whose id is gone or now names another part', async () => {
+    expect(await refreshPins([part(2, 'Gpu', 'B'), part(9, 'Ram', 'R')], fetchPart)).toEqual([])
   })
 })

@@ -18,11 +18,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult, SlotRecommendation } from '@/lib/types'
-import { getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
+import { getComponent, getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
 import { balanceLabel, shouldShowBottleneck } from '@/lib/bottleneck'
 import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet } from '@/lib/format'
 import { inputsChanged } from '@/lib/outdated'
-import { loadPins, savePins } from '@/lib/pins'
+import { loadPins, refreshPins, savePins } from '@/lib/pins'
 import { PinOptions } from '@/components/pin-options'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
@@ -53,6 +53,7 @@ export default function App() {
   const [budget, setBudget] = useState<number>(PURPOSE_DEFAULT_BUDGET.Gaming)
   const [savedPins] = useState(loadPins)
   const [pins, setPins] = useState<ComponentDto[]>(savedPins)
+  const [droppedPins, setDroppedPins] = useState(0)
   const [result, setResult] = useState<RecommendationResult | null>(null)
   const [builtFor, setBuiltFor] = useState<RecommendationRequest | null>(null)
   const [loading, setLoading] = useState(true)
@@ -93,8 +94,15 @@ export default function App() {
   }, [])
 
   // Build once on first load so the page isn't empty (loading starts true).
+  // If the API is down, saved pins are kept; the build call below reports the error.
   useEffect(() => {
-    void fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming', savedPins)
+    void refreshPins(savedPins, getComponent)
+      .catch(() => savedPins)
+      .then((current) => {
+        setPins(current)
+        setDroppedPins(savedPins.length - current.length)
+        return fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming', current)
+      })
   }, [fetchRecommendation, savedPins])
 
   function build() {
@@ -167,6 +175,13 @@ export default function App() {
             </button>
           </section>
           <PinOptions pins={pins} budget={budget} onChange={setPins} />
+          {droppedPins > 0 && (
+            <p role="status" className="mt-2 text-center text-sm text-muted">
+              {droppedPins === 1
+                ? 'A saved pin is no longer in the catalog and was removed.'
+                : `${droppedPins} saved pins are no longer in the catalog and were removed.`}
+            </p>
+          )}
           </div>
         )}
 

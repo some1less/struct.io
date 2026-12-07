@@ -100,6 +100,15 @@ const isPart = (v: unknown): v is ComponentDto => {
   )
 }
 
+// A reseed can drop an id or give it to another part, so a saved pin stays only under the same name, with today's price.
+export async function refreshPins(
+  saved: ComponentDto[],
+  fetchPart: (id: number) => Promise<ComponentDto | null>,
+): Promise<ComponentDto[]> {
+  const fresh = await Promise.all(saved.map((p) => fetchPart(p.id)))
+  return fresh.filter((f, i): f is ComponentDto => f?.name === saved[i].name)
+}
+
 // Storage is read inside try: a blocked localStorage throws on access.
 export function loadPins(storage?: Pick<Storage, 'getItem'>): ComponentDto[] {
   try {
