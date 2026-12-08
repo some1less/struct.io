@@ -201,22 +201,27 @@ public class CompatibilityEngineTests
     // ---- Physical clearance --------------------------------------------
 
     [Fact]
-    public void Clearance_EatxBoard_In_AtxCase_IsAllowed_IntentionalDataWorkaround()
+    public void Clearance_EatxBoard_In_CaseWithoutEatx_IsRejected()
     {
         var build = new BuildContext
         {
-            Motherboard = ComponentBuilder.New(Category.Motherboard, "X670E Extreme").Spec("FormFactor", "EATX")
+            Motherboard = ComponentBuilder.New(Category.Motherboard, "ASRock X870E Taichi Lite").Spec("FormFactor", "EATX")
         };
-        Component pcCase = ComponentBuilder.New(Category.Case, "Lian Li O11")
-            .Spec("SupportedMotherboards", "ATX, Micro-ATX, Mini-ITX");
+        Component pcCase = ComponentBuilder.New(Category.Case, "DarkFlash DS900")
+            .Spec("SupportedMotherboards", "ATX, Micro ATX, Mini ITX");
 
-        // Documented hack: EATX boards are allowed into any ATX case to avoid bricking high-end builds.
-        Assert.True(_engine.CheckCompatibility(build, pcCase).IsCompatible);
+        var result = _engine.CheckCompatibility(build, pcCase);
+
+        Assert.False(result.IsCompatible);
+        Assert.Contains(result.Violations, v => v.Contains("EATX"));
     }
 
     [Theory]
     [InlineData("ATX", "Micro ATX, Mini ITX", false)]   // "MICROATX" contains "ATX": a substring test let this through
     [InlineData("EATX", "Micro ATX, Mini ITX", false)]
+    [InlineData("EATX", "EATX, ATX, Micro ATX, Mini ITX", true)]
+    [InlineData("E-ATX", "EATX, ATX", true)]
+    [InlineData("ATX", "EATX, ATX", true)]
     [InlineData("Micro ATX", "ATX, Micro-ATX, Mini-ITX", true)]
     [InlineData("Mini ITX", "['ATX', 'Micro ATX', 'Mini ITX']", true)]
     public void Clearance_BoardFormFactor_MatchesWholeCaseEntries(string board, string caseBoards, bool fits)
