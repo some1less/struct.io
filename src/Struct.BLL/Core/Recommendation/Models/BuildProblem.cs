@@ -1,4 +1,5 @@
 using Struct.BLL.Core.Compatibility;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Recommendation.Models;
@@ -23,6 +24,14 @@ public record BuildProblem(
     // Through BuildContext's slot map, so a pinned HDD pins the SSD slot.
     public bool IsPinned(Category category) =>
         Pinned.Any(p => BuildContext.SlotOf(p.Category) == BuildContext.SlotOf(category));
+
+    /// <summary>Wattage of the cheapest PSU on offer (ties: the smaller wattage), the floor of the oversize cap so it never
+    /// forbids the cheapest PSU; null (no cap) when the user pinned the PSU.</summary>
+    public double? PsuFloorWatts() => IsPinned(Category.Psu)
+        ? null
+        : Candidates.GetValueOrDefault(Category.Psu)?
+            .Select(p => (p.Price, Watts: SpecReader.GetNumber(p.TechnicalSpecs, Spec.Wattage, 0))).Where(p => p.Watts > 0)
+            .OrderBy(p => p.Price).ThenBy(p => p.Watts).Select(p => p.Watts).FirstOrDefault() ?? 0;
 
     /// <summary>Slot budgets by weight. Pinned slots get their price; the rest of the budget goes to the free slots.</summary>
     public Dictionary<Category, decimal> NominalBudgets()

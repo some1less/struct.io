@@ -41,6 +41,20 @@ public class EngineSettingsTests
     }
 
     [Fact]
+    public void Compatibility_ShippedSettings_PassValidation()
+    {
+        var shipped = TestConfig.Compatibility;
+
+        Assert.Same(shipped, shipped.Validated());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.99)]
+    public void Compatibility_RejectsAPsuMaxRatioBelowOne(double ratio) =>
+        Assert.Throws<InvalidOperationException>(() => (TestConfig.Compatibility with { PsuMaxRatio = ratio }).Validated());
+
+    [Fact]
     public void SlotBudgetTolerance_ComesFromSettings()
     {
         // Greedy alone: local search fills what the slot caps leave empty.

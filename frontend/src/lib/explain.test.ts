@@ -67,7 +67,7 @@ describe('explainSlot', () => {
       const gpu = slot('Gpu', {
         recommendations: [{ rank: 1, performanceScore: 0.5, scoreSource: 'Benchmark', component: {} as never }],
       })
-      expect(explainSlot(cpu, build([cpu, gpu]), readBottleneck(build([cpu, gpu]), 0.15))?.label).toBe('Best of 12 in PassMark')
+      expect(explainSlot(cpu, build([cpu, gpu]), readBottleneck(build([cpu, gpu]), 0.15, ['Gaming']))?.label).toBe('Best of 12 in PassMark')
     })
 
     it('stays off when the score is a heuristic guess', () => {

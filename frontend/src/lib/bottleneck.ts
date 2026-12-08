@@ -1,5 +1,5 @@
 import { topPart } from './format'
-import type { RecommendationResult } from './types'
+import type { Purpose, RecommendationResult } from './types'
 
 // Reads the engine's CPU<->GPU bottleneck term (BuildObjective / ObjectiveSettings):
 //   gap = |cpuScore - gpuScore|, penalty applies once gap exceeds the configured threshold.
@@ -23,9 +23,8 @@ function topFor(result: RecommendationResult, category: string) {
   return slot && topPart(slot)
 }
 
-// Gaming only: Work rates the CPU on multi-thread, which does not compare with the GPU score (#43).
-export function readBottleneck(result: RecommendationResult, threshold: number): BottleneckReading | null {
-  if (result.purpose !== 'Gaming') return null
+export function readBottleneck(result: RecommendationResult, threshold: number, purposes: Purpose[]): BottleneckReading | null {
+  if (!purposes.includes(result.purpose)) return null
   const cpu = topFor(result, 'Cpu')
   const gpu = topFor(result, 'Gpu')
   if (!cpu || !gpu) {

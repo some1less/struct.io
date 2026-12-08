@@ -71,7 +71,24 @@ public class GreedySolver : IBuildSolver
                 budgets[next] += (slotBudget - best.Price) * (decimal)(weights[next] / remainingWeight);
         }
 
+        RightSizePsu(problem, solution.Build);
         return solution;
+    }
+
+    /// <summary>Swaps an oversized free PSU for a fitting one that costs no more (best score), else the cheapest one the budget allows.</summary>
+    public bool RightSizePsu(BuildProblem problem, BuildContext build)
+    {
+        if (problem.PsuFloorWatts() is not { } floor || build.Psu is not { } current
+            || !_compatibilityEngine.PsuOversized(build, floor)) return false;
+
+        var fitting = problem.Candidates[Category.Psu].Where(c => _compatibilityEngine.Fits(build, c, floor)).ToList();
+        var pick = fitting.Where(c => c.Price <= current.Price).OrderByDescending(c => _scorer.CalculateScore(c, problem.Purpose)).FirstOrDefault()
+            ?? fitting.Where(c => build.Components.Sum(x => x.Price) - current.Price + c.Price <= problem.Budget)
+                .OrderBy(c => c.Price).FirstOrDefault();
+        if (pick == null) return false;
+
+        build.Assign(pick);
+        return true;
     }
 
     // shortcut: each open slot is priced alone against the build plus this pick, not against the other open slots

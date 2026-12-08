@@ -30,11 +30,17 @@ public class GreedyLocalSearchSolver : IBuildSolver
         var solution = _greedy.Solve(problem);
         var build = solution.Build;
 
-        // (filled, objective) rises with every move and no move empties a slot ⇒ both loops terminate
+        // (filled, objective) rises with every move and no move empties a slot ⇒ each loop terminates
         while (BestMove(problem, build, FillMoves(problem, build)) is { } fill)
             foreach (var part in fill) build.Assign(part);
-        while (BestMove(problem, build, SingleMoves(problem)) is { } move)
-            foreach (var part in move) build.Assign(part);
+        _greedy.RightSizePsu(problem, build);
+        // shortcut: at most 3 rounds, since a right-size lowers the objective and could in theory cycle with the upgrades; raise it if a run still ends with unspent money after a right-size.
+        for (int round = 0; round < 3; round++)
+        {
+            while (BestMove(problem, build, SingleMoves(problem)) is { } move)
+                foreach (var part in move) build.Assign(part);
+            if (!_greedy.RightSizePsu(problem, build)) break;
+        }
 
         solution.FailedSlots.RemoveAll(f => build[Enum.Parse<Category>(f.Category)] != null);
         return solution;
@@ -55,6 +61,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
     private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves)
     {
         var weights = problem.Profile.Weights;
+        var psuFloor = problem.PsuFloorWatts();
         double current = _objective.Evaluate(build, weights, problem.Purpose);
         decimal total = build.Components.Sum(c => c.Price);
         (int Filled, int Free, double Gain) bestRank = default;
@@ -77,8 +84,8 @@ public class GreedyLocalSearchSolver : IBuildSolver
             var rank = filled > 0 ? (filled, 0, delta) : (0, extra <= 0 ? 1 : 0, extra <= 0 ? delta : delta / (double)extra);
             if (rank.CompareTo(bestRank) <= 0) continue;
 
-            // CheckCompatibility re-assigns the last part onto a clone of the trial, so it validates the whole new build.
-            if (!_compatibilityEngine.CheckCompatibility(trial, move[^1]).IsCompatible) continue;
+            // The trial already holds the whole move, so re-assigning one part validates the whole new build; the cap needs the PSU part.
+            if (!_compatibilityEngine.Fits(trial, move.FirstOrDefault(p => p.Category == Category.Psu) ?? move[^1], psuFloor)) continue;
 
             bestRank = rank;
             best = move;

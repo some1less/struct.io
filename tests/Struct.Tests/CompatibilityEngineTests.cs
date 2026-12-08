@@ -256,6 +256,37 @@ public class CompatibilityEngineTests
         Assert.False(strict.CheckCompatibility(build, psu).IsCompatible); // (120 + 200 + 50) * 2.5 = 925
     }
 
+    // ---- PSU oversize cap ------------------------------------------------
+
+    private static BuildContext BuildWithPsu(string? wattage)
+    {
+        // (65 + 100 + 50) * 1.3 = 279.5 W required, so the cap is 559 W.
+        var psu = ComponentBuilder.New(Category.Psu, "PSU");
+        if (wattage != null) psu.Spec("Wattage", wattage);
+        return new BuildContext
+        {
+            Cpu = ComponentBuilder.New(Category.Cpu, "CPU").Spec("TDP", "65"),
+            Gpu = ComponentBuilder.New(Category.Gpu, "GPU").Spec("TDP", "100"),
+            Psu = psu
+        };
+    }
+
+    [Fact]
+    public void PsuOversized_AboveTwiceRequired_IsTrue() =>
+        Assert.True(_engine.PsuOversized(BuildWithPsu("560"), 0));
+
+    [Fact]
+    public void PsuOversized_AtExactlyTwiceRequired_IsFalse() =>
+        Assert.False(_engine.PsuOversized(BuildWithPsu("559"), 0));
+
+    [Fact]
+    public void PsuOversized_FloorAboveTheCap_LiftsIt() =>
+        Assert.False(_engine.PsuOversized(BuildWithPsu("1000"), 1000));
+
+    [Fact]
+    public void PsuOversized_PsuWithoutWattage_IsFalse() =>
+        Assert.False(_engine.PsuOversized(BuildWithPsu(null), 0));
+
     // ---- Physical clearance --------------------------------------------
 
     [Fact]

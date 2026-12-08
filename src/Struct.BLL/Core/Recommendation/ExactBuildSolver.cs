@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Recommendation;
@@ -37,6 +38,7 @@ public class ExactBuildSolver : IBuildSolver
         var categories = profile.Sequence.Where(c => !problem.IsPinned(c)).OrderBy(c => c is Category.Cpu or Category.Gpu ? 0 : 1).ToList();
         int penaltyKnownAt = categories.Count(c => c is Category.Cpu or Category.Gpu);
         var weights = profile.Weights;
+        var psuFloor = problem.PsuFloorWatts();
         int n = categories.Count;
         var start = problem.StartBuild();
         int pinnedCount = start.Components.Count();
@@ -49,11 +51,17 @@ public class ExactBuildSolver : IBuildSolver
         var minPrice = new decimal[n];
         for (int i = 0; i < n; i++)
         {
-            pools[i] = (candidatesByCategory.TryGetValue(categories[i], out var raw) ? raw : Array.Empty<Component>())
+            var scored = (candidatesByCategory.TryGetValue(categories[i], out var raw) ? raw : Array.Empty<Component>())
                 .Select(c => (Part: c, Score: _scorer.CalculateScore(c, purpose)))
                 .OrderByDescending(p => p.Score)
-                .Take(_settings.TopKPerCategory)
                 .ToList();
+            var pool = scored.Take(_settings.TopKPerCategory).ToList();
+            // PSU score rewards watts, so top-K alone can hold only oversized PSUs: keep every wattage level reachable, by score and by price.
+            if (categories[i] == Category.Psu)
+                pool = pool.Concat(scored.GroupBy(p => SpecReader.GetNumber(p.Part.TechnicalSpecs, Spec.Wattage, 0))
+                    .SelectMany(g => new[] { g.First(), g.MinBy(p => p.Part.Price) }))
+                    .Distinct().OrderByDescending(p => p.Score).ToList();
+            pools[i] = pool;
             minPrice[i] = pools[i].Count > 0 ? pools[i].Min(p => p.Part.Price) : 0m;
         }
         var minSuffix = new decimal[n + 1];
@@ -125,7 +133,7 @@ public class ExactBuildSolver : IBuildSolver
             foreach (var (candidate, score) in pools[idx])
             {
                 if (spent + candidate.Price > budget) continue;
-                if (!_compat.CheckCompatibility(partial, candidate).IsCompatible) continue;
+                if (!_compat.Fits(partial, candidate, psuFloor)) continue;
 
                 var next = partial.Clone();
                 next.Assign(candidate);
