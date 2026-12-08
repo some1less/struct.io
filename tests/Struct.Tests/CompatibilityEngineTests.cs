@@ -36,6 +36,64 @@ public class CompatibilityEngineTests
         Assert.True(_engine.CheckCompatibility(build, mobo).IsCompatible);
     }
 
+    [Fact]
+    public void Cooler_WithoutCommonSocket_OnBoard_NoCpu_IsRejected()
+    {
+        var build = new BuildContext { Motherboard = ComponentBuilder.New(Category.Motherboard, "X870 Eagle").Spec("Socket", "AM5") };
+        Component cooler = ComponentBuilder.New(Category.Cooler, "Akasa LP").Spec("CpuSockets", "LGA1156, LGA1155, LGA1150, LGA1151, LGA1200");
+
+        var result = _engine.CheckCompatibility(build, cooler);
+
+        Assert.False(result.IsCompatible);
+        Assert.Contains(result.Violations, v => v.Contains("does not support Motherboard socket AM5"));
+    }
+
+    [Fact]
+    public void Cooler_WithCommonSocket_OnBoard_NoCpu_IsAccepted()
+    {
+        var build = new BuildContext { Motherboard = ComponentBuilder.New(Category.Motherboard, "X870 Eagle").Spec("Socket", "AM5") };
+        Component cooler = ComponentBuilder.New(Category.Cooler, "Tower").Spec("CpuSockets", "AM4, AM5");
+
+        Assert.True(_engine.CheckCompatibility(build, cooler).IsCompatible);
+    }
+
+    [Fact]
+    public void Cooler_UnsupportedCpuSocket_IsRejected()
+    {
+        var build = new BuildContext { Cpu = ComponentBuilder.New(Category.Cpu, "Ryzen 7 7800X3D").Spec("Socket", "AM5") };
+        Component cooler = ComponentBuilder.New(Category.Cooler, "Intel Cooler").Spec("CpuSockets", "LGA1700");
+
+        var result = _engine.CheckCompatibility(build, cooler);
+
+        Assert.False(result.IsCompatible);
+        Assert.Contains(result.Violations, v => v.Contains("does not support CPU socket AM5"));
+    }
+
+    [Fact]
+    public void Cooler_MissingCpuSockets_OnBoard_SilentlyPasses()
+    {
+        var build = new BuildContext { Motherboard = ComponentBuilder.New(Category.Motherboard, "X870 Eagle").Spec("Socket", "AM5") };
+        Component cooler = ComponentBuilder.New(Category.Cooler, "Unknown Cooler");
+
+        Assert.True(_engine.CheckCompatibility(build, cooler).IsCompatible);
+    }
+
+    [Fact]
+    public void Cooler_CpuWithoutSocketSpec_FallsBackToBoardSocket()
+    {
+        var build = new BuildContext
+        {
+            Cpu = ComponentBuilder.New(Category.Cpu, "Unknown CPU"),
+            Motherboard = ComponentBuilder.New(Category.Motherboard, "X870 Eagle").Spec("Socket", "AM5")
+        };
+        Component cooler = ComponentBuilder.New(Category.Cooler, "Intel Cooler").Spec("CpuSockets", "LGA1700");
+
+        var result = _engine.CheckCompatibility(build, cooler);
+
+        Assert.False(result.IsCompatible);
+        Assert.Contains(result.Violations, v => v.Contains("does not support Motherboard socket AM5"));
+    }
+
     // ---- Memory ---------------------------------------------------------
 
     [Fact]
