@@ -30,8 +30,8 @@ npm run test:e2e
 python excel_to_catalog.py --snapshot-date YYYY-MM-DD      # data/catalog.xlsx -> data/clean_database.json
 pytest
 
-# Evaluation harness: greedy vs greedy+LS vs multi-start vs exact grid + TopK/λ sweeps → data/eval/*.csv (gitignored)
-dotnet run -c Release --project tools/Struct.Evaluation [path/to/clean_database.json]
+# Evaluation harness: greedy vs greedy+LS vs multi-start vs exact grid + TopK/λ sweeps + plausibility pass → data/eval/*.csv (gitignored)
+dotnet run -c Release --project tools/Struct.Evaluation [path/to/clean_database.json] [output/dir]
 
 # HTTP smoke checks against a running API
 scripts/smoke.sh [http://localhost:8080]
@@ -40,6 +40,8 @@ scripts/smoke.sh [http://localhost:8080]
 dotnet ef migrations add <Name> --project src/Struct.DAL --startup-project src/Struct.API
 dotnet ef database update      --project src/Struct.DAL --startup-project src/Struct.API
 ```
+
+The plausibility pass runs the live solver and exact on budgets 3000-25000. It writes `sanity.csv` next to `grid.csv`, one row per finding (`violation`, `exempt` or `report`). The rules and all thresholds live in `tools/Struct.Evaluation/Plausibility.cs`. The optional second argument sets the output directory (default `data/eval`). Keep it under `data/` (gitignored): `sanity.csv` lists catalog part names.
 
 Note the Postgres port mismatch: `appsettings.json` points at `localhost:5432`, but `compose.yaml` publishes the DB container on host port **5322**. Running the API on the host against the Dockerized DB requires overriding the connection string's port.
 

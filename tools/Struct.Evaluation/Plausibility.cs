@@ -1,0 +1,177 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Struct.BLL.Core;
+using Struct.BLL.Core.Compatibility;
+using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Specs;
+using Struct.DAL.Models;
+
+namespace Struct.Evaluation;
+
+/// <summary>
+/// One domain rule. <see cref="Threshold"/> has the unit of the rule (see <see cref="Description"/>). Where <see cref="MinBudget"/>
+/// is set the rule applies from that budget up, or, when <see cref="FallbackThreshold"/> is set, uses that value below it.
+/// <see cref="Tolerance"/> scales the threshold for minimum-style rules.
+/// </summary>
+public sealed record PlausibilityRule(string Name, string Description, Purpose[] Purposes, decimal MinBudget = 0,
+    double Threshold = 0, double? FallbackThreshold = null, double Tolerance = 1, string? Pattern = null)
+{
+    public bool AppliesTo(Purpose purpose, decimal budget) =>
+        Purposes.Contains(purpose) && (budget >= MinBudget || FallbackThreshold != null);
+
+    public double ThresholdAt(decimal budget) => budget >= MinBudget ? Threshold : FallbackThreshold!.Value;
+}
+
+public sealed record Finding(string Solver, Purpose Purpose, decimal Budget, string Rule, string Status, string Part,
+    string Value, string Threshold, string Detail, string RefProven = "")
+{
+    public const string Header = "solver,purpose,budget,rule,status,part,value,threshold,detail,ref_proven";
+
+    public string ToCsv() => string.Create(CultureInfo.InvariantCulture,
+        $"{Solver},{Purpose},{Budget},{Rule},{Status},{Quote(Part)},{Value},{Quote(Threshold)},{Quote(Detail)},{RefProven}");
+
+    private static string Quote(string s) => $"\"{s.Replace("\"", "\"\"")}\"";
+}
+
+public sealed record SanityResult(IReadOnlyList<Finding> Findings, int BuildsChecked, int Unproven = 0);
+
+public static class Plausibility
+{
+    public static readonly string[] Solvers = ["multistart", "exact"];
+
+    public const string Violation = "violation", Exempt = "exempt", Report = "report";
+
+    private static readonly Purpose[] All = Enum.GetValues<Purpose>();
+    private static readonly Purpose[] Gaming = [Purpose.Gaming];
+
+    public static readonly IReadOnlyList<PlausibilityRule> Rules =
+    [
+        new("psu_oversized", "PSU wattage above 2 x the engine's required watts (exempt when no catalog PSU fits in [required, 2 x required])",
+            All, Threshold: 2),
+        new("cpu_weaker_at_higher_budget", "one row per budget whose CPU score is below the best CPU score at any lower budget (same solver and purpose)", All),
+        new("gpu_weaker_at_higher_budget", "one row per budget whose GPU score is below the best GPU score at any lower budget (same solver and purpose)", All),
+        // Vendors sell 960 and 480 GB drives as 1 TB and 500 GB class.
+        new("gaming_ssd_capacity", "Gaming SSD capacity in GB: 1000 from 5000 zl, 500 below", Gaming, MinBudget: 5000,
+            Threshold: 1000, FallbackThreshold: 500, Tolerance: 0.95),
+        new("gaming_ram_capacity", "Gaming RAM capacity in GB from 10000 zl", Gaming, MinBudget: 10000, Threshold: 32),
+        new("gaming_ram_dual_channel", "Gaming RAM module count from 4000 zl", Gaming, MinBudget: 4000, Threshold: 2),
+        new("gaming_cpu_gpu_share", "Gaming CPU + GPU price as a share of the build price", Gaming, Threshold: 0.50),
+        new("ram_share", "RAM price as a share of the build price", All, Threshold: 0.25),
+        new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
+            Pattern: @"Ryzen \d \d{4}G"),
+        new("unspent_budget", "Report only: share of the budget left unspent", All, Threshold: 0.10),
+    ];
+
+    public static PlausibilityRule RuleNamed(string name) => Rules.Single(r => r.Name == name);
+
+    /// <summary>Per-build rules. Missing spec or missing part skips the rule, as in the engines.</summary>
+    public static IEnumerable<Finding> Check(BuildContext build, Purpose purpose, decimal budget,
+        ICompatibilityEngine compatibility, IReadOnlyCollection<double> catalogPsuWatts, bool complete = true)
+    {
+        Finding Make(PlausibilityRule r, string status, string part, string value, string threshold, string detail = "") =>
+            new("", purpose, budget, r.Name, status, part, value, threshold, detail);
+        static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+        decimal total = build.Components.Sum(c => c.Price);
+
+        var psuRule = RuleNamed("psu_oversized");
+        var power = psuRule.AppliesTo(purpose, budget) ? compatibility.Power(build) : null;
+        if (power is { PsuWatts: > 0 } && power.PsuWatts > psuRule.Threshold * power.RequiredWatts)
+        {
+            double max = psuRule.Threshold * power.RequiredWatts;
+            bool fits = catalogPsuWatts.Any(w => w >= power.RequiredWatts && w <= max);
+            yield return Make(psuRule, fits ? Violation : Exempt, build.Psu!.Name, N(power.PsuWatts), $"<= {N(max)}",
+                $"required {N(Math.Ceiling(power.RequiredWatts))} W{(fits ? "" : "; no catalog PSU in range")}");
+        }
+
+        var ssdRule = RuleNamed("gaming_ssd_capacity");
+        if (ssdRule.AppliesTo(purpose, budget) && build[Category.Ssd] is { Category: Category.Ssd } ssd
+            && Number(ssd, Spec.Capacity) is { } capacity)
+        {
+            double min = ssdRule.ThresholdAt(budget);
+            if (capacity < min * ssdRule.Tolerance)
+                yield return Make(ssdRule, Violation, ssd.Name, N(capacity), $">= {N(min)} (x{N(ssdRule.Tolerance)})");
+        }
+
+        var ramRule = RuleNamed("gaming_ram_capacity");
+        if (ramRule.AppliesTo(purpose, budget) && build.Ram is { } ram && Number(ram, Spec.Capacity) is { } ramGb
+            && ramGb < ramRule.Threshold)
+            yield return Make(ramRule, Violation, ram.Name, N(ramGb), $">= {N(ramRule.Threshold)}");
+
+        var channelRule = RuleNamed("gaming_ram_dual_channel");
+        if (channelRule.AppliesTo(purpose, budget) && build.Ram is { } kit && Number(kit, Spec.Modules) is { } modules
+            && modules < channelRule.Threshold)
+            yield return Make(channelRule, Violation, kit.Name, N(modules), $">= {N(channelRule.Threshold)}");
+
+        var shareRule = RuleNamed("gaming_cpu_gpu_share");
+        if (shareRule.AppliesTo(purpose, budget) && complete && build.Cpu is { } cpu && build.Gpu is { } gpu && total > 0)
+        {
+            double share = (double)((cpu.Price + gpu.Price) / total);
+            if (share < shareRule.Threshold)
+                yield return Make(shareRule, Violation, $"{cpu.Name} + {gpu.Name}", N(share), $">= {N(shareRule.Threshold)}");
+        }
+
+        var ramShareRule = RuleNamed("ram_share");
+        if (ramShareRule.AppliesTo(purpose, budget) && complete && build.Ram is { } kitPrice && total > 0)
+        {
+            double share = (double)(kitPrice.Price / total);
+            if (share > ramShareRule.Threshold)
+                yield return Make(ramShareRule, Violation, kitPrice.Name, N(share), $"<= {N(ramShareRule.Threshold)}");
+        }
+
+        var apuRule = RuleNamed("gaming_apu_with_dgpu");
+        if (apuRule.AppliesTo(purpose, budget) && build.Cpu is { } apu && build.Gpu != null
+            && Regex.IsMatch(apu.Name, apuRule.Pattern!))
+            yield return Make(apuRule, Violation, apu.Name, "APU", $"no match /{apuRule.Pattern}/", $"with {build.Gpu.Name}");
+
+        var unspentRule = RuleNamed("unspent_budget");
+        if (unspentRule.AppliesTo(purpose, budget) && budget > 0)
+        {
+            double unspent = (double)((budget - total) / budget);
+            if (unspent > unspentRule.Threshold)
+                yield return Make(unspentRule, Report, "", N(unspent), $"<= {N(unspentRule.Threshold)}");
+        }
+    }
+
+    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order.</summary>
+    public static IEnumerable<Finding> Monotonic(string solver, Purpose purpose,
+        IEnumerable<(decimal Budget, BuildContext Build)> builds, IPerformanceScorer scorer,
+        IReadOnlySet<decimal>? unprovenBudgets = null)
+    {
+        foreach (var (name, category) in new[] { ("cpu_weaker_at_higher_budget", Category.Cpu), ("gpu_weaker_at_higher_budget", Category.Gpu) })
+        {
+            (double Score, decimal Budget, string Part)? best = null;
+            foreach (var (budget, build) in builds.OrderBy(b => b.Budget))
+            {
+                if (build[category] is not { } part) continue;
+                double score = scorer.CalculateScore(part, purpose);
+                if (best is { } b && score < b.Score)
+                    yield return new Finding(solver, purpose, budget, name, Violation, part.Name,
+                        score.ToString("F4", CultureInfo.InvariantCulture), $"{b.Score.ToString("F4", CultureInfo.InvariantCulture)}",
+                        $"best at budget {b.Budget}: {b.Part}",
+                        unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(budget) && !unprovenBudgets.Contains(b.Budget)).ToString().ToLowerInvariant());
+                if (best is not { } cur || score > cur.Score) best = (score, budget, part.Name);
+            }
+        }
+    }
+
+    public static string Summary(SanityResult result)
+    {
+        var lines = new List<string> { $"sanity: {result.BuildsChecked} builds checked" };
+        foreach (var rule in Rules)
+            foreach (var solver in Solvers)
+            {
+                var mine = result.Findings.Where(f => f.Rule == rule.Name && f.Solver == solver).ToList();
+                int Count(string status) => mine.Count(f => f.Status == status);
+                lines.Add($"  {rule.Name,-30} {solver,-10} violations={Count(Violation)} exempt={Count(Exempt)} report={Count(Report)}");
+            }
+        lines.Add($"  exact builds timed out (unproven): {result.Unproven}");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static double? Number(Component part, string key)
+    {
+        double value = SpecReader.GetNumber(part.TechnicalSpecs, key, double.NaN);
+        return double.IsNaN(value) ? null : value;
+    }
+}

@@ -120,5 +120,6 @@ public class EvaluationHarnessTests
 
         foreach (var file in new[] { "grid.csv", "topk.csv", "lambda.csv" })
             Assert.Equal(EvaluationRow.Header, File.ReadLines(Path.Combine(dir, file)).First());
+        Assert.Equal(Finding.Header, File.ReadLines(Path.Combine(dir, "sanity.csv")).First());
     }
 }
