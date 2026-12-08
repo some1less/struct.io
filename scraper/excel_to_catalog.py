@@ -37,6 +37,8 @@ REQUIRED = {"Name", "Brand", "PriceSource", "SourceUrl"}
 FIXED_SPECS = {"Ssd": {"Type": "SSD"}, "Hdd": {"Type": "HDD"}}
 PLAIN_NUMBER = re.compile(r"\d+(\.\d+)?")
 LIST_SYNTAX = re.compile(r"[\[\]'\"]")
+KIT_IN_NAME = re.compile(r"\(\s*(\d+)\s*[x×]\s*\d+\s*(?:GB)?\s*\)", re.IGNORECASE)
+MIN_COOLER_HEIGHT_MM = 25
 
 
 class CatalogError(Exception):
@@ -45,12 +47,13 @@ class CatalogError(Exception):
         self.errors = errors
 
 
-def convert(path, snapshot_date):
+def convert(path, snapshot_date, warnings=None):
     wb = load_workbook(path, data_only=True)
     errors, seen, catalog = [], {}, []
+    warnings = [] if warnings is None else warnings
     for sheet in SHEETS:
         if sheet in wb.sheetnames:
-            catalog += _read_sheet(wb[sheet], sheet, snapshot_date.isoformat(), errors, seen)
+            catalog += _read_sheet(wb[sheet], sheet, snapshot_date.isoformat(), errors, seen, warnings)
         else:
             errors.append(f"{sheet}: sheet is missing")
     if errors:
@@ -58,7 +61,7 @@ def convert(path, snapshot_date):
     return catalog
 
 
-def _read_sheet(ws, sheet, snapshot, errors, seen):
+def _read_sheet(ws, sheet, snapshot, errors, seen, warnings):
     rows = ws.iter_rows(values_only=True)
     columns = [_clean(c) for c in next(rows, ())]
     header_errors = [f"missing column {c}" for c in COMMON if c not in columns]
@@ -77,6 +80,7 @@ def _read_sheet(ws, sheet, snapshot, errors, seen):
         errors += [f"{where}: {e}" for e in row_errors]
         if not row_errors:
             items.append(_item(sheet, cells, snapshot))
+            warnings += [f"{where}: {w}" for w in _plausibility_warnings(sheet, cells)]
     return items
 
 
@@ -89,6 +93,19 @@ def _check_row(cells, specs, where, seen):
         seen[name] = where
     errors += [e for e in (_check_cell(c, cells.get(c)) for c in COMMON + specs) if e]
     return errors
+
+
+def _plausibility_warnings(sheet, cells):
+    if sheet == "Ram":
+        kit = KIT_IN_NAME.search(str(cells.get("Name")))
+        modules = _number(cells.get("Modules"))
+        if kit and modules is not None and modules != int(kit.group(1)):
+            return [f"Modules is {modules:g} but the name says {kit.group(0).strip('() ')}"]
+    if sheet == "Cooler" and str(cells.get("WaterCooled")).lower() != "true":
+        height = _number(cells.get("Height"))
+        if height is not None and height < MIN_COOLER_HEIGHT_MM:
+            return [f"Height {height:g} mm is too low for a CPU cooler; is this a cooler?"]
+    return []
 
 
 def _check_cell(column, value):
@@ -137,11 +154,14 @@ def main(argv=None, xlsx=XLSX, output=OUTPUT):
     parser.add_argument("--snapshot-date", required=True, type=date.fromisoformat,
                         help="day the prices were collected, YYYY-MM-DD")
     args = parser.parse_args(argv)
+    warnings = []
     try:
-        catalog = convert(xlsx, args.snapshot_date)
+        catalog = convert(xlsx, args.snapshot_date, warnings)
     except CatalogError as e:
         print(e, file=sys.stderr)
         return 1
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
     output.write_text(json.dumps(catalog, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Wrote {len(catalog)} components to {output}")
     return 0
