@@ -115,3 +115,47 @@ def test_main_fails_without_writing(tmp_path, capsys):
 
     assert not out.exists()
     assert "Ram, row 2: PricePln must be > 0, got None" in capsys.readouterr().err
+
+
+def warnings_of(tmp_path, **sheets):
+    warnings = []
+    convert(make_book(tmp_path, **sheets), SNAPSHOT, warnings)
+    return warnings
+
+
+def ram(name, modules):
+    return {"Ram": [header("Ram"), row(name, specs=["DDR5", 16, 6000, modules])]}
+
+
+def cooler(height, water=False):
+    return {"Cooler": [header("Cooler"), row("Cooler X", specs=["AM5", height, water, None])]}
+
+
+def test_warns_when_ram_modules_contradict_name(tmp_path):
+    assert warnings_of(tmp_path, **ram("Fury 8GB (1x8GB) DDR5", 2)) == [
+        "Ram, row 2: Modules is 2 but the name says 1x8GB"]
+
+
+@pytest.mark.parametrize("name,modules", [("Fury (2x16) DDR5", "2"), ("Fury 16GB DDR5", 2), ("Fury (1x8GB)", None)])
+def test_no_ram_warning(tmp_path, name, modules):
+    assert warnings_of(tmp_path, **ram(name, modules)) == []
+
+
+def test_warns_on_air_cooler_that_is_too_low(tmp_path):
+    assert warnings_of(tmp_path, **cooler(6)) == [
+        "Cooler, row 2: Height 6 mm is too low for a CPU cooler; is this a cooler?"]
+
+
+@pytest.mark.parametrize("height,water", [(6, True), (6, "TRUE"), (31.8, False), (None, False)])
+def test_no_cooler_warning(tmp_path, height, water):
+    assert warnings_of(tmp_path, **cooler(height, water)) == []
+
+
+def test_main_prints_warnings_and_still_writes(tmp_path, capsys):
+    path = make_book(tmp_path, **cooler(6))
+    out = tmp_path / "clean_database.json"
+
+    assert main(["--snapshot-date", "2026-11-08"], xlsx=path, output=out) == 0
+
+    assert out.exists()
+    assert "warning: Cooler, row 2: Height 6 mm is too low" in capsys.readouterr().err
