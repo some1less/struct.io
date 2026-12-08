@@ -198,9 +198,7 @@ public class CompatibilityEngine : ICompatibilityEngine
                     .ToHashSet();
                 string cleanMoboForm = FormFactorKey(moboForm);
 
-                // EATX boards are allowed into any ATX case: the data rarely marks EATX support explicitly.
-                bool fits = supported.Contains(cleanMoboForm) || (cleanMoboForm == "EATX" && supported.Contains("ATX"));
-                if (!fits)
+                if (!supported.Contains(cleanMoboForm))
                     result.Violations.Add($"Form Factor mismatch: Case does not support {moboForm} motherboards.");
             }
         }
