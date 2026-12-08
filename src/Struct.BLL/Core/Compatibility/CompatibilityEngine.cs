@@ -46,15 +46,17 @@ public class CompatibilityEngine : ICompatibilityEngine
             }
         }
 
-        // CPU vs Cooler
-        if (cpuSocket != null && coolerSockets != null)
+        // Cooler vs CPU, or vs Motherboard when there is no CPU socket
+        var socketToCheck = cpuSocket ?? moboSocket;
+        if (socketToCheck != null && coolerSockets != null)
         {
             var supportedCoolerSockets = coolerSockets.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Replace(" ", "").ToUpperInvariant());
             
-            if (!supportedCoolerSockets.Contains(cpuSocket.Replace(" ", "").ToUpperInvariant()))
+            if (!supportedCoolerSockets.Contains(socketToCheck.Replace(" ", "").ToUpperInvariant()))
             {
-                result.Violations.Add($"Cooler incompatibility: Cooler does not support CPU socket {cpuSocket}.");
+                var source = cpuSocket != null ? "CPU" : "Motherboard";
+                result.Violations.Add($"Cooler incompatibility: Cooler does not support {source} socket {socketToCheck}.");
             }
         }
     }
