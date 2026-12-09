@@ -42,7 +42,7 @@ public class GreedySolver : IBuildSolver
             var category = sequence[i];
             if (problem.IsPinned(category)) continue;
             decimal slotBudget = budgets[category];
-            decimal maxPrice = Math.Max(0, Math.Min(slotBudget * _settings.SlotBudgetTolerance, problem.Budget - spent));
+            decimal maxPrice = Math.Max(0, Math.Min(slotBudget * problem.Profile.SlotTolerances.GetValueOrDefault(category, _settings.SlotBudgetTolerance), problem.Budget - spent));
 
             var best = problem.Candidates[category]
                 .Where(c => c.Price <= maxPrice)

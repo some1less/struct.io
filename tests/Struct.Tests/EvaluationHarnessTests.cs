@@ -101,6 +101,18 @@ public class EvaluationHarnessTests
         Assert.All(live, r => Assert.True(r.Complete, $"{r.Purpose} @ {r.Budget}: {r.Filled} slots"));
     }
 
+    [LocalCatalogFact]
+    public void RealCatalog_Gaming_MultiStartReachesTheOptimumWithTheAltStart()
+    {
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), "data/clean_database.json");
+
+        var rows = harness.Grid([4000m, 4250m]).Where(r => r.Purpose == Purpose.Gaming && r.Solver == "multistart")
+            .ToDictionary(r => r.Budget);
+
+        Assert.True(rows[4000m].PctOfOptimal >= 75.5, $"4000 zł: {rows[4000m].PctOfOptimal}% of optimal");
+        Assert.True(rows[4250m].PctOfOptimal >= 99.99, $"4250 zł: {rows[4250m].PctOfOptimal}% of optimal");
+    }
+
     private const string CiFixture = "tests/fixtures/clean_database.json";
 
     [Fact]

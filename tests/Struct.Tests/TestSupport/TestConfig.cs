@@ -15,7 +15,7 @@ public static class TestConfig
         Root.GetSection(section).Get<T>(o => o.ErrorOnUnknownConfiguration = true)
         ?? throw new InvalidOperationException($"Missing config section '{section}'.");
 
-    public static RecommendationSettings Recommendation => Bind<RecommendationSettings>("Engine:Recommendation");
+    public static RecommendationSettings Recommendation => Bind<RecommendationSettings>("Engine:Recommendation").Validated();
     public static ObjectiveSettings Objective => Bind<ObjectiveSettings>("Engine:Objective");
     public static ExactSolverSettings ExactSolver => Bind<ExactSolverSettings>("Engine:ExactSolver");
     public static ScoringSettings Scoring => Bind<ScoringSettings>("Engine:Scoring").Validated();

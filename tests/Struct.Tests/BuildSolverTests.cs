@@ -398,6 +398,7 @@ public class BuildSolverTests
             ComponentBuilder.New(Category.Ram, "Kingston DDR4 16GB").Price(200).Spec("Type", "DDR4")
         ]);
         var problem = Engines.Problem(catalog, 12000m);
+        problem = problem with { Profile = problem.Profile with { AltStartSlotTolerances = new() } };
         var recorder = new RecordingSolver();
 
         new MultiStartSolver(recorder, Engines.Objective()).Solve(problem);
