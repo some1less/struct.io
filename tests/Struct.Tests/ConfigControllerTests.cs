@@ -20,7 +20,7 @@ public class ConfigControllerTests
         var everywhere = new ConfigController(TestConfig.Recommendation,
             TestConfig.Objective with { BottleneckPurposes = null }).Get();
 
-        Assert.Equal(new[] { Purpose.Gaming, Purpose.Work }, Read(shipped, "BottleneckPurposes"));
+        Assert.Equal(new[] { Purpose.Gaming }, Read(shipped, "BottleneckPurposes"));
         Assert.Equal(Enum.GetValues<Purpose>(), Read(everywhere, "BottleneckPurposes"));
         Assert.Equal(TestConfig.Objective.BottleneckThreshold, Read(shipped, "BottleneckThreshold"));
     }

@@ -13,25 +13,25 @@ function resultWith(scores: Record<string, number>, heuristic: string[] = []): R
 
 describe('readBottleneck', () => {
   it('is balanced while the CPU-GPU gap stays within the threshold', () => {
-    const r = readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.9 }), 0.15)!
+    const r = readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.9 }), 0.15, ['Gaming'])!
     expect(r.status).toBe('balanced')
     expect(r.gap).toBeCloseTo(0.1)
   })
 
   it('is gpu-bound when the CPU outclasses the GPU', () => {
-    expect(readBottleneck(resultWith({ Cpu: 0.95, Gpu: 0.6 }), 0.15)?.status).toBe('gpu-bound')
+    expect(readBottleneck(resultWith({ Cpu: 0.95, Gpu: 0.6 }), 0.15, ['Gaming'])?.status).toBe('gpu-bound')
   })
 
   it('is cpu-bound when the GPU outclasses the CPU', () => {
-    expect(readBottleneck(resultWith({ Cpu: 0.5, Gpu: 0.9 }), 0.15)?.status).toBe('cpu-bound')
+    expect(readBottleneck(resultWith({ Cpu: 0.5, Gpu: 0.9 }), 0.15, ['Gaming'])?.status).toBe('cpu-bound')
   })
 
   it('uses the threshold it is given', () => {
-    expect(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.9 }), 0.05)?.status).toBe('cpu-bound')
+    expect(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.9 }), 0.05, ['Gaming'])?.status).toBe('cpu-bound')
   })
 
   it('is unknown without both a CPU and a GPU', () => {
-    expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15)?.status).toBe('unknown')
+    expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])?.status).toBe('unknown')
   })
 })
 
@@ -40,20 +40,22 @@ describe('perfect match', () => {
     resultWith({ Cpu: cpuScore, Gpu: gpuScore }, heuristic)
 
   it('is perfect within a third of the threshold', () => {
-    expect(readBottleneck(pair(0.96, 0.94), 0.15)?.perfect).toBe(true)
+    expect(readBottleneck(pair(0.96, 0.94), 0.15, ['Gaming'])?.perfect).toBe(true)
   })
 
   it('is not perfect when only balanced', () => {
-    expect(readBottleneck(pair(0.86, 0.73), 0.15)?.perfect).toBe(false)
+    expect(readBottleneck(pair(0.86, 0.73), 0.15, ['Gaming'])?.perfect).toBe(false)
   })
 
   it('is not perfect when a score is a heuristic guess, not PassMark', () => {
-    expect(readBottleneck(pair(0.95, 0.95, ['Cpu']), 0.15)?.perfect).toBe(false)
-    expect(readBottleneck(pair(0.95, 0.95, ['Gpu']), 0.15)?.perfect).toBe(false)
+    expect(readBottleneck(pair(0.95, 0.95, ['Cpu']), 0.15, ['Gaming'])?.perfect).toBe(false)
+    expect(readBottleneck(pair(0.95, 0.95, ['Gpu']), 0.15, ['Gaming'])?.perfect).toBe(false)
   })
 
-  it('is null for Work, where i9 + RX 6500 XT read as balanced (#43)', () => {
-    expect(readBottleneck({ ...pair(0.58, 0.57), purpose: 'Work' }, 0.15)).toBeNull()
+  it('follows the purposes list (#43)', () => {
+    const work = { ...pair(0.58, 0.57), purpose: 'Work' as const }
+    expect(readBottleneck(work, 0.15, ['Gaming', 'Work'])).not.toBeNull()
+    expect(readBottleneck(work, 0.15, ['Gaming'])).toBeNull()
   })
 })
 
@@ -71,8 +73,8 @@ describe('balancePosition', () => {
 
 describe('balanceLabel', () => {
   it('says the GPU is missing instead of "Not enough data"', () => {
-    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15)!)).toBe('No GPU in build')
-    expect(balanceLabel(readBottleneck(resultWith({}), 0.15)!)).toBe('Not enough data')
-    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.8 }), 0.15)!)).toBe('Balanced')
+    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('No GPU in build')
+    expect(balanceLabel(readBottleneck(resultWith({}), 0.15, ['Gaming'])!)).toBe('Not enough data')
+    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('Balanced')
   })
 })

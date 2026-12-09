@@ -220,7 +220,7 @@ export default function App() {
 function Result({ result, config }: { result: RecommendationResult; config: AppConfig }) {
   const slots = [...result.slots].sort((a, b) => sortByCategory(a.category) - sortByCategory(b.category))
   const spent = Math.min(100, (result.actualTotalPrice / result.totalBudget) * 100)
-  const reading = readBottleneck(result, config.bottleneckThreshold)
+  const reading = readBottleneck(result, config.bottleneckThreshold, config.bottleneckPurposes)
   const purpose = PURPOSE_LABEL[result.purpose as Purpose] ?? result.purpose
 
   return (

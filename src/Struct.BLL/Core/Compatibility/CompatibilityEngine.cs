@@ -147,6 +147,10 @@ public class CompatibilityEngine : ICompatibilityEngine
         };
     }
 
+    public bool PsuOversized(BuildContext build, double floorWatts) =>
+        Power(build) is { PsuWatts: > 0 } power
+        && power.PsuWatts > Math.Max(_settings.PsuMaxRatio * power.RequiredWatts, floorWatts);
+
     private void CheckPowerCompatibility(BuildContext build, CompatibilityResult result)
     {
         var power = Power(build);
