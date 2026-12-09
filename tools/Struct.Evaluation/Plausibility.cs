@@ -121,7 +121,7 @@ public static class Plausibility
 
         var apuRule = RuleNamed("gaming_apu_with_dgpu");
         if (apuRule.AppliesTo(purpose, budget) && build.Cpu is { } apu && build.Gpu != null
-            && Regex.IsMatch(apu.Name, apuRule.Pattern!))
+            && Regex.IsMatch(apu.Name, apuRule.Pattern!, RegexOptions.None, TimeSpan.FromSeconds(1)))
             yield return Make(apuRule, Violation, apu.Name, "APU", $"no match /{apuRule.Pattern}/", $"with {build.Gpu.Name}");
 
         var unspentRule = RuleNamed("unspent_budget");
