@@ -5,6 +5,7 @@ using Struct.API.Extensions.Seeding;
 using Struct.API.Extensions.Seeding.Parsers;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Context;
 
@@ -37,6 +38,7 @@ public static class EvaluationSetup
 
         return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation"),
             Bind<ObjectiveSettings>("Engine:Objective"), Bind<CompatibilitySettings>("Engine:Compatibility"),
-            Bind<ExactSolverSettings>("Engine:ExactSolver").Validated(), benchmarks);
+            Bind<ExactSolverSettings>("Engine:ExactSolver").Validated(), benchmarks,
+            Bind<ScoringSettings>("Engine:Scoring").Validated());
     }
 }

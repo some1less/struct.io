@@ -16,7 +16,7 @@ public class PerformanceScorerTests
         public IEnumerable<string> Unmatched(IEnumerable<Component> components) => [];
     }
 
-    private static PerformanceScorer Scorer(Dictionary<BenchmarkMetric, double>? ratios = null) => new(new FakeBenchmarks(ratios ?? new()));
+    private static PerformanceScorer Scorer(Dictionary<BenchmarkMetric, double>? ratios = null) => new(new FakeBenchmarks(ratios ?? new()), TestConfig.Scoring);
 
     private static Component Part(Category category) => ComponentBuilder.New(category, "anything");
 
@@ -60,6 +60,27 @@ public class PerformanceScorerTests
     [InlineData(Purpose.Office)]
     public void Ram_OutsideWork_ScoresZero(Purpose purpose) =>
         Assert.Equal(0, Scorer().CalculateScore(Kit("128", "6400"), purpose));
+
+    [Fact]
+    public void Cpu_GamingAndOffice_ScaleSingleThreadByCoresUpToTheFullCreditCount()
+    {
+        var scorer = Scorer(new() { [BenchmarkMetric.CpuMultiThread] = 0.25, [BenchmarkMetric.CpuSingleThread] = 0.6 });
+        Component Cpu(string? cores) => cores == null ? Part(Category.Cpu) : ComponentBuilder.New(Category.Cpu, "x").Spec("Cores", cores);
+        foreach (var purpose in new[] { Purpose.Gaming, Purpose.Office })
+        {
+            Assert.Equal(0.6 * 4 / 6, scorer.CalculateScore(Cpu("4"), purpose), precision: 6);
+            Assert.Equal(0.6, scorer.CalculateScore(Cpu("8"), purpose), precision: 6);
+            Assert.Equal(0.6, scorer.CalculateScore(Cpu(null), purpose), precision: 6);
+        }
+        Assert.Equal(0.25, scorer.CalculateScore(Cpu("4"), Purpose.Work), precision: 6);
+    }
+
+    [Fact]
+    public void ScoringSettings_Validated_ThrowsOnAZeroValue()
+    {
+        Assert.Throws<InvalidOperationException>(() => (TestConfig.Scoring with { GamingFullCreditCores = 0 }).Validated());
+        Assert.Equal(TestConfig.Scoring, TestConfig.Scoring.Validated());
+    }
 
     [Theory]
     [InlineData(Category.Motherboard)]

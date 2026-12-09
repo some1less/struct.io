@@ -9,7 +9,7 @@ namespace Struct.Tests;
 public class EvaluationHarnessTests
 {
     private static EvaluationHarness Harness(List<Component> catalog) =>
-        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks());
+        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks(), TestConfig.Scoring);
 
     [Fact]
     public void Grid_RunsEverySolverPerPurpose_AgainstTheExactOptimum()
@@ -55,7 +55,7 @@ public class EvaluationHarnessTests
     public void Grid_ExactPastItsTimeLimit_LeavesTheReferenceUnproven()
     {
         var harness = new EvaluationHarness(CatalogFactory.UpgradableCatalog(), TestConfig.Recommendation,
-            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks());
+            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks(), TestConfig.Scoring);
 
         var rows = harness.Grid([9000m]).ToList();
 

@@ -10,7 +10,8 @@ namespace Struct.BLL.Core.Recommendation;
 /// it fit (repair, e.g. a cheaper GPU so the CPU fits); the fill with the best Δobjective goes first. It runs first
 /// because a missing slot outweighs any score (as in the exact solver) and upgrades would spend what a repair needs.
 /// Improvement then changes one slot at a time: a free move with a gain first, then the most Δobjective per extra
-/// złoty, so leftover money goes where it buys the most, not on one pricey part.
+/// złoty, so leftover money goes where it buys the most, not on one pricey part. A free CPU or GPU also moves together
+/// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing.
 /// </summary>
 public class GreedyLocalSearchSolver : IBuildSolver
 {
@@ -46,8 +47,17 @@ public class GreedyLocalSearchSolver : IBuildSolver
         return solution;
     }
 
-    private static IEnumerable<Component[]> SingleMoves(BuildProblem problem) =>
-        problem.Profile.Sequence.Where(c => !problem.IsPinned(c)).SelectMany(category => problem.Candidates[category]).Select(part => new[] { part });
+    private static IEnumerable<Component[]> SingleMoves(BuildProblem problem)
+    {
+        var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c)).ToList();
+        var singles = free.SelectMany(category => problem.Candidates[category]).Select(part => new[] { part });
+        if (!free.Contains(Category.Psu)) return singles;
+        var pairs = from category in free.Where(c => c is Category.Cpu or Category.Gpu)
+                    from part in problem.Candidates[category]
+                    from psu in problem.Candidates[Category.Psu]
+                    select new[] { part, psu };
+        return singles.Concat(pairs);
+    }
 
     private static IEnumerable<Component[]> FillMoves(BuildProblem problem, BuildContext build)
     {

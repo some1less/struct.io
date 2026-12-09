@@ -8,15 +8,14 @@ public class PerformanceScorer : IPerformanceScorer
 {
     private readonly Dictionary<Category, ICategoryScorer> _scorers;
 
-    public PerformanceScorer(IBenchmarkProvider benchmarks)
+    public PerformanceScorer(IBenchmarkProvider benchmarks, ScoringSettings settings)
     {
-        ICategoryScorer[] scorers = [new CpuScorer(benchmarks), new GpuScorer(benchmarks), new RamScorer()];
+        ICategoryScorer[] scorers = [new CpuScorer(benchmarks, settings), new GpuScorer(benchmarks), new RamScorer()];
         _scorers = scorers.ToDictionary(s => s.Category);
     }
 
     public double CalculateScore(Component component, Purpose purpose = Purpose.Gaming)
     {
-        // shortcut: Office reuses the Gaming rules until issue #34 removes it
         if (!Enum.IsDefined(purpose)) throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null);
         if (component.TechnicalSpecs == null) return 0.0;
         return _scorers.TryGetValue(component.Category, out var scorer) ? scorer.Score(component, purpose) : 0.0;

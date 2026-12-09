@@ -300,7 +300,7 @@ public class RecommendationEngineTests
         var catalog = CatalogFactory.FullCoherentCatalog();
         catalog.Add(Gpu("NVIDIA RTX 4060", 1000, "8"));
         var engine = new RecommendationEngine(new CloningRepository(new StubComponentRepository(catalog)),
-            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(new TestBenchmarks()), new TestBenchmarks(), TestConfig.Recommendation);
+            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring), new TestBenchmarks(), TestConfig.Recommendation);
 
         var result = await engine.GenerateRecommendationAsync(
             new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [2] });

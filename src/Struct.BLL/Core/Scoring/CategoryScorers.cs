@@ -4,13 +4,22 @@ using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Scoring;
 
-/// <summary>Source: PassMark. Work uses the CPU Mark (all cores), Gaming and Office the single-thread rating.</summary>
-public sealed class CpuScorer(IBenchmarkProvider benchmarks) : ICategoryScorer
+/// <summary>
+/// Source: PassMark and the Cores spec. Work uses the CPU Mark (all cores). Gaming and Office use the single-thread
+/// rating × min(1, Cores / GamingFullCreditCores); a missing Cores spec leaves the rating as is.
+/// </summary>
+public sealed class CpuScorer(IBenchmarkProvider benchmarks, ScoringSettings settings) : ICategoryScorer
 {
     public Category Category => Category.Cpu;
 
-    public double Score(Component component, Purpose purpose) =>
-        benchmarks.Ratio(component, purpose == Purpose.Work ? BenchmarkMetric.CpuMultiThread : BenchmarkMetric.CpuSingleThread) ?? 0;
+    public double Score(Component component, Purpose purpose)
+    {
+        if (purpose == Purpose.Work) return benchmarks.Ratio(component, BenchmarkMetric.CpuMultiThread) ?? 0;
+        // shortcut: Office reuses the Gaming rules until issue #34 removes it
+        double cores = SpecReader.GetNumber(component.TechnicalSpecs, Spec.Cores, 0);
+        double factor = cores <= 0 ? 1 : Math.Min(1, cores / settings.GamingFullCreditCores);
+        return (benchmarks.Ratio(component, BenchmarkMetric.CpuSingleThread) ?? 0) * factor;
+    }
 }
 
 /// <summary>Source: PassMark G3D Mark. Only Gaming and Office score a GPU.</summary>

@@ -111,7 +111,7 @@ public class BuildSolverTests
     public void BruteForceCatalog_HasOfficeOptimaTheBottleneckPenaltyShapes()
     {
         // Without a binding penalty the theory above would never exercise the penalty-aware bound.
-        var noPenalty = new BuildObjective(new PerformanceScorer(new TestBenchmarks()), PenaltyEverywhere with { BottleneckWeight = 0 });
+        var noPenalty = new BuildObjective(new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring), PenaltyEverywhere with { BottleneckWeight = 0 });
         var withPenalty = Engines.Objective(PenaltyEverywhere);
 
         var penalised = BruteForceCases().Select(c => Engines.Problem(BruteForceCatalog(), (int)c[0], (Purpose)c[1]))

@@ -10,7 +10,7 @@ namespace Struct.Tests.TestSupport;
 /// <summary>The engines wired as in Program.cs, with the shipped appsettings.json.</summary>
 public static class Engines
 {
-    private static readonly PerformanceScorer Scorer = new(new TestBenchmarks());
+    private static readonly PerformanceScorer Scorer = new(new TestBenchmarks(), TestConfig.Scoring);
 
     private static CompatibilityEngine Compat() => new(TestConfig.Compatibility);
 

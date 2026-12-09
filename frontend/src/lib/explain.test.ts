@@ -37,7 +37,7 @@ describe('explainSlot', () => {
       const cpu = part('Cpu', 'Benchmark', { overallCount: 12 })
       expect(explainSlot(cpu, build([cpu]), null)).toEqual({
         label: 'Best of 12 in PassMark',
-        tip: 'Highest PassMark single-thread score of 12 processors that fit this build.',
+        tip: 'Highest PassMark single-thread score (weighted by core count) of 12 processors that fit this build.',
       })
     })
 

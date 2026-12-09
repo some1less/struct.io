@@ -103,6 +103,44 @@ public class PsuCapSolverTests
         Assert.False(new CompatibilityEngine(TestConfig.Compatibility).PsuOversized(solution.Build, 450));
     }
 
+    // Greedy takes the 50 W GPU and the cheapest PSU; the 300 W GPU needs the 650 W PSU too (need 540 W).
+    private static BuildProblem GamingLockProblem()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Single(c => c.Category == Category.Cpu).TechnicalSpecs["TDP"] = "65";
+        catalog.RemoveAll(c => c.Category is Category.Psu or Category.Gpu);
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "NVIDIA RTX 3050").Price(500).Spec("VRAM", "8").Spec("CoreClock", "1500").Spec("TDP", "50").Spec("Length", "240"));
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "NVIDIA RTX 4070").Price(3000).Spec("VRAM", "12").Spec("CoreClock", "1920").Spec("TDP", "300").Spec("Length", "240"));
+        catalog.Add(ComponentBuilder.New(Category.Psu, "Corsair CX450").Price(300).Spec("Wattage", "450"));
+        catalog.Add(ComponentBuilder.New(Category.Psu, "Corsair RM650").Price(500).Spec("Wattage", "650"));
+        return Engines.Problem(catalog, LockBudget);
+    }
+
+    private const decimal LockBudget = 7750m;
+
+    [Fact]
+    public void Gaming_GreedyLs_PairsTheGpuWithAPsu_ToGetPastTheCheapestPsu()
+    {
+        var solution = Engines.GreedyLocalSearch().Solve(GamingLockProblem());
+
+        Assert.Empty(solution.FailedSlots);
+        Assert.Equal("NVIDIA RTX 4070", solution.Build[Category.Gpu]!.Name);
+        Assert.Equal("Corsair RM650", solution.Build[Category.Psu]!.Name);
+        Assert.False(new CompatibilityEngine(TestConfig.Compatibility).PsuOversized(solution.Build, 450));
+    }
+
+    [Fact]
+    public void Gaming_GreedyLs_WithThePsuPinned_DoesNotUpgradeTheGpuPastIt()
+    {
+        var problem = GamingLockProblem();
+        var pin = problem.Candidates[Category.Psu].Single(p => p.Name == "Corsair CX450");
+
+        var solution = Engines.GreedyLocalSearch().Solve(problem with { Pinned = [pin] });
+
+        Assert.Same(pin, solution.Build[Category.Psu]);
+        Assert.Equal("NVIDIA RTX 3050", solution.Build[Category.Gpu]!.Name);
+    }
+
     [Fact]
     public void RightSizePsu_PrefersAFittingPsuNotDearerThanTheOversizedOne()
     {

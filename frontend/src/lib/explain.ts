@@ -28,6 +28,8 @@ export function explainSlot(slot: SlotRecommendation, result: RecommendationResu
   const what =
     slot.category === 'Gpu'
       ? `score of ${n} graphics cards`
-      : `${result.purpose === 'Work' ? 'multi' : 'single'}-thread score of ${n} processors`
+      : result.purpose === 'Work'
+        ? `multi-thread score of ${n} processors`
+        : `single-thread score (weighted by core count) of ${n} processors`
   return { label: `Best of ${n} in PassMark`, tip: `Highest PassMark ${what} that fit this build.` }
 }
