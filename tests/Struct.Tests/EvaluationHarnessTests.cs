@@ -17,6 +17,7 @@ public class EvaluationHarnessTests
         var rows = Harness(CatalogFactory.UpgradableCatalog()).Grid([9000m]).ToList();
 
         Assert.Equal(12, rows.Count);
+        Assert.All(rows, r => Assert.True(r.CpuScore > 0 && r.GpuScore != null));
         var gaming = rows.Where(r => r.Purpose == Purpose.Gaming).ToDictionary(r => r.Solver);
         Assert.Equal(100, gaming["exact"].PctOfOptimal!.Value, precision: 9);
         Assert.All(gaming.Values, r => Assert.True(r.RefProven));
@@ -82,9 +83,9 @@ public class EvaluationHarnessTests
     public void Csv_QuotesNames_AndLabelsTheUnboundedTopK()
     {
         var row = new EvaluationRow(5000m, Purpose.Work, "exact", EvaluationHarness.AllCandidates, 0.5,
-            1.23456, 99.5, 4500m, true, 8, false, 1.5, "Ryzen \"X\", 8C", "", true);
+            1.23456, 99.5, 4500m, true, 8, false, 1.5, "Ryzen \"X\", 8C", "", true, 0.5, null);
 
-        Assert.Equal("5000,Work,exact,all,0.5,1.2346,99.50,4500,90.00,true,8,false,1.50,\"Ryzen \"\"X\"\", 8C\",\"\",true",
+        Assert.Equal("5000,Work,exact,all,0.5,1.2346,99.50,4500,90.00,true,8,false,1.50,\"Ryzen \"\"X\"\", 8C\",\"\",true,0.5000,",
             row.ToCsv());
     }
 
