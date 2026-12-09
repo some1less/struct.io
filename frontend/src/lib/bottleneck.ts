@@ -24,7 +24,7 @@ function topFor(result: RecommendationResult, category: string) {
 }
 
 export function readBottleneck(result: RecommendationResult, threshold: number, purposes: Purpose[]): BottleneckReading | null {
-  if (!purposes.includes(result.purpose)) return null
+  if (!purposes.includes(result.purpose as Purpose)) return null
   const cpu = topFor(result, 'Cpu')
   const gpu = topFor(result, 'Gpu')
   if (!cpu || !gpu) {
