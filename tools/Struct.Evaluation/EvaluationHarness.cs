@@ -4,6 +4,7 @@ using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
 namespace Struct.Evaluation;
@@ -19,6 +20,7 @@ public sealed class EvaluationHarness
     public static readonly decimal[] Budgets = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
     // Named before any solver ran on them, so the grid has cells no design choice was tuned on.
     public static readonly decimal[] HeldOutBudgets = [3500, 6500, 11000];
+    public static readonly decimal[] SanityBudgets = [.. Budgets.Concat(HeldOutBudgets), 20000, 25000];
     public static readonly int[] TopKs = [10, 20, 40, AllCandidates];
     public static readonly double[] Lambdas = [0, 0.25, 0.5, 1.0];
 
@@ -69,6 +71,42 @@ public sealed class EvaluationHarness
         Write(Path.Combine(outputDir, "grid.csv"), Grid(Budgets.Concat(HeldOutBudgets).Order()));
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
+        var sanity = Sanity(SanityBudgets);
+        var sanityPath = Path.Combine(outputDir, "sanity.csv");
+        File.WriteAllLines(sanityPath, sanity.Findings.Select(f => f.ToCsv()).Prepend(Finding.Header));
+        Console.WriteLine($"wrote {sanityPath}");
+        Console.WriteLine(Plausibility.Summary(sanity));
+    }
+
+    public SanityResult Sanity(IEnumerable<decimal> budgets)
+    {
+        var objective = new BuildObjective(_scorer, _objective);
+        var psuWatts = Catalog.Where(c => c.Category == Category.Psu)
+            .Select(c => SpecReader.GetNumber(c.TechnicalSpecs, Spec.Wattage, 0)).Where(w => w > 0).ToList();
+        var budgetList = budgets.Order().ToList();
+        var findings = new List<Finding>();
+        int checkedBuilds = 0, unproven = 0;
+        foreach (var purpose in Enum.GetValues<Purpose>())
+        {
+            var solvers = Solvers(objective, AllCandidates);
+            var live = solvers.OfType<MultiStartSolver>().Single();
+            var exact = solvers.OfType<ExactBuildSolver>().Single();
+            foreach (var (label, solver) in new[] { (Plausibility.Solvers[0], (IBuildSolver)live), (Plausibility.Solvers[1], exact) })
+            {
+                var solved = budgetList.Select(b => (Budget: b, Solution: solver.Solve(Problem(b, purpose)))).ToList();
+                checkedBuilds += solved.Count;
+                bool isExact = solver is ExactBuildSolver;
+                var timedOut = solved.Where(b => b.Solution.TimedOut).Select(b => b.Budget).ToHashSet();
+                if (isExact) unproven += timedOut.Count;
+                var perBuild = solved.SelectMany(b =>
+                    Plausibility.Check(b.Solution.Build, purpose, b.Budget, _compatibility, psuWatts, b.Solution.FailedSlots.Count == 0)
+                        .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Budget)).ToString().ToLowerInvariant() : "" }));
+                var builds = solved.Select(b => (b.Budget, b.Solution.Build)).ToList();
+                findings.AddRange(perBuild.Concat(Plausibility.Monotonic(label, purpose, builds, _scorer, isExact ? timedOut : null))
+                    .Select(f => f with { Solver = label }));
+            }
+        }
+        return new SanityResult(findings.OrderBy(f => f.Solver).ThenBy(f => f.Purpose).ThenBy(f => f.Budget).ToList(), checkedBuilds, unproven);
     }
 
     // JIT and the score cache, once, so each measured run is the search alone.
