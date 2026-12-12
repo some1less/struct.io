@@ -37,7 +37,7 @@ public static class EvaluationSetup
         var catalog = seeder.PrepareCatalog(File.ReadAllText(Path.Combine(repoRoot, catalogPath)), benchmarks);
 
         return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation"),
-            Bind<ObjectiveSettings>("Engine:Objective"), Bind<CompatibilitySettings>("Engine:Compatibility"),
+            Bind<ObjectiveSettings>("Engine:Objective"), Bind<CompatibilitySettings>("Engine:Compatibility").Validated(),
             Bind<ExactSolverSettings>("Engine:ExactSolver").Validated(), benchmarks,
             Bind<ScoringSettings>("Engine:Scoring").Validated());
     }

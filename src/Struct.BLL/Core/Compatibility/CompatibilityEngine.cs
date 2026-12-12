@@ -1,4 +1,5 @@
 using Struct.DAL.Models;
+using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Specs;
 
 namespace Struct.BLL.Core.Compatibility;
@@ -6,8 +7,13 @@ namespace Struct.BLL.Core.Compatibility;
 public class CompatibilityEngine : ICompatibilityEngine
 {
     private readonly CompatibilitySettings _settings;
+    private readonly ScoringSettings _scoring;
 
-    public CompatibilityEngine(CompatibilitySettings settings) => _settings = settings;
+    public CompatibilityEngine(CompatibilitySettings settings, ScoringSettings scoring)
+    {
+        _settings = settings;
+        _scoring = scoring;
+    }
 
     public CompatibilityResult CheckCompatibility(BuildContext currentBuild, Component candidate)
     {
@@ -27,6 +33,9 @@ public class CompatibilityEngine : ICompatibilityEngine
 
         // sizes check (GPU <-> Case, Motherboard <-> Case)
         CheckPhysicalClearance(testBuild, result);
+
+        // cooling check (CPU TDP vs cooler class)
+        CheckCooling(testBuild, result);
 
         return result;
     }
@@ -160,6 +169,19 @@ public class CompatibilityEngine : ICompatibilityEngine
         }
     }
     
+    // Skipped when the CPU, the cooler or the TDP is missing, or the cooler class is unknown (0).
+    private void CheckCooling(BuildContext build, CompatibilityResult result)
+    {
+        if (build.Cpu == null || build.Cooler == null) return;
+        double tdp = SpecReader.GetNumber(build.Cpu.TechnicalSpecs, Spec.Tdp, 0);
+        int coolerClass = CoolerClass.Of(build.Cooler, _scoring.Cooler);
+        if (tdp <= 0 || coolerClass == 0) return;
+
+        int min = _settings.CoolerMinClassByTdp.Where(t => tdp >= t.Key).OrderByDescending(t => t.Key).Select(t => t.Value).FirstOrDefault();
+        if (coolerClass < min)
+            result.Violations.Add($"Cooler too weak: CPU TDP {tdp} W needs cooler class {min}+, cooler is class {coolerClass}.");
+    }
+
     private void CheckPhysicalClearance(BuildContext build, CompatibilityResult result)
     {
         if (build.Case == null) return;

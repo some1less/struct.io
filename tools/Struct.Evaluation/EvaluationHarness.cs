@@ -43,7 +43,7 @@ public sealed class EvaluationHarness
         _recommendation = recommendation;
         _objective = objective;
         _exact = exact;
-        _compatibility = new CompatibilityEngine(compatibility);
+        _compatibility = new CompatibilityEngine(compatibility, scoring);
     }
 
     public IReadOnlyList<Component> Catalog { get; }

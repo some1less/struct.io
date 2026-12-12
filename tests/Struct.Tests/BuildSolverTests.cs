@@ -128,7 +128,7 @@ public class BuildSolverTests
     // Every combination, each slot filled with any affordable compatible part or left empty; best by (filled, objective).
     private static (int Filled, double Objective, BuildContext Build) BruteForce(BuildProblem problem, BuildObjective objective)
     {
-        var compat = new CompatibilityEngine(TestConfig.Compatibility);
+        var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
         var sequence = problem.Profile.Sequence;
         (int, double) best = (-1, double.NegativeInfinity);
         var bestBuild = new BuildContext();
@@ -292,6 +292,31 @@ public class BuildSolverTests
         Assert.Contains("4060", local.Build.Gpu!.Name);
     }
 
+    [Fact]
+    public void LocalSearch_TakesACpuUpgrade_ThatNeedsAStrongerCooler_AsOnePairMove()
+    {
+        // The hot CPU does not fit the Office CPU slot budget, so greedy buys the cool one. The hot CPU alone breaks the cooler rule
+        // and a stronger cooler alone gains nothing; together they are an upgrade.
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Cpu or Category.Cooler)).ToList();
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Cool CPU").Price(1000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65"));
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Hot CPU").Price(3000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "250"));
+        catalog.Add(ComponentBuilder.New(Category.Cooler, "Weak air").Price(100)
+            .Spec("CpuSockets", "AM5").Spec("WaterCooled", "False").Spec("Height", "90"));
+        catalog.Add(ComponentBuilder.New(Category.Cooler, "Strong AIO").Price(500)
+            .Spec("CpuSockets", "AM5").Spec("WaterCooled", "True").Spec("RadiatorSize", "360"));
+        var scorer = new FixedScorer(new() { ["Cool CPU"] = 0.3, ["Hot CPU"] = 0.9 });
+        var problem = Engines.Problem(catalog, 9000m, Purpose.Office);
+
+        var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
+        var local = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        Assert.Equal("Cool CPU", greedy.Build.Cpu!.Name);
+        Assert.Equal("Hot CPU", local.Build.Cpu!.Name);
+        Assert.Equal("Strong AIO", local.Build.Cooler!.Name);
+    }
+
     [LocalCatalogFact]
     public void LocalSearch_CompletesTheBuild_WhereExactDid()
     {
@@ -432,7 +457,7 @@ public class BuildSolverTests
     public void Greedy_OnEqualScore_PicksTheCheapestCompatiblePart()
     {
         var (catalog, scorer) = UnscoredPsuCatalog();
-        var solution = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility), scorer, TestConfig.Recommendation)
+        var solution = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation)
             .Solve(Engines.Problem(catalog, 12000m));
 
         Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
@@ -442,7 +467,7 @@ public class BuildSolverTests
     public void Exact_TopK_KeepsTheCheapestPart_WhenScoresTie()
     {
         var (catalog, scorer) = UnscoredPsuCatalog();
-        var exact = new ExactBuildSolver(new CompatibilityEngine(TestConfig.Compatibility),
+        var exact = new ExactBuildSolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring),
             new BuildObjective(scorer, TestConfig.Objective), scorer, TestConfig.ExactSolver with { TopKPerCategory = 1 });
 
         var solution = exact.Solve(Engines.Problem(catalog, 12000m));

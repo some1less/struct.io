@@ -25,12 +25,17 @@ const build = (slots: SlotRecommendation[], power: RecommendationResult['power']
 })
 
 describe('explainSlot', () => {
-  const part = (category: string, scoreSource: 'Benchmark' | 'Heuristic' = 'Benchmark', extra: Partial<SlotRecommendation> = {}) =>
+  const part = (category: string, scoreSource: 'Benchmark' | 'Heuristic' | 'None' = 'Benchmark', extra: Partial<SlotRecommendation> = {}) =>
     slot(category, {
       recommendations: [{ rank: 1, performanceScore: 0.9, scoreSource, component: {} as never }],
       ...extra,
     })
   const inPurpose = (slots: SlotRecommendation[], purpose: string) => ({ ...build(slots), purpose })
+
+  it('gives no reason for a part without a score', () => {
+    const psu = part('Psu', 'None', { overallCount: 9 })
+    expect(explainSlot(psu, build([psu]), null)).toBeNull()
+  })
 
   describe('best of N in PassMark', () => {
     it('CPU for Gaming uses the single-thread score', () => {

@@ -11,7 +11,8 @@ namespace Struct.BLL.Core.Recommendation;
 /// because a missing slot outweighs any score (as in the exact solver) and upgrades would spend what a repair needs.
 /// Improvement then changes one slot at a time: a free move with a gain first, then the most Δobjective per extra
 /// złoty, so leftover money goes where it buys the most, not on one pricey part. A free CPU or GPU also moves together
-/// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing.
+/// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing; a free CPU
+/// also moves together with every cooler, because a hotter CPU needs a stronger cooler in the same move.
 /// </summary>
 public class GreedyLocalSearchSolver : IBuildSolver
 {
@@ -51,11 +52,16 @@ public class GreedyLocalSearchSolver : IBuildSolver
     {
         var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c)).ToList();
         var singles = free.SelectMany(category => problem.Candidates[category]).Select(part => new[] { part });
-        if (!free.Contains(Category.Psu)) return singles;
-        var pairs = from category in free.Where(c => c is Category.Cpu or Category.Gpu)
+        var pairs = Enumerable.Empty<Component[]>();
+        if (free.Contains(Category.Psu))
+            pairs = from category in free.Where(c => c is Category.Cpu or Category.Gpu)
                     from part in problem.Candidates[category]
                     from psu in problem.Candidates[Category.Psu]
                     select new[] { part, psu };
+        if (free.Contains(Category.Cpu) && free.Contains(Category.Cooler))
+            pairs = pairs.Concat(from cpu in problem.Candidates[Category.Cpu]
+                                 from cooler in problem.Candidates[Category.Cooler]
+                                 select new[] { cpu, cooler });
         return singles.Concat(pairs);
     }
 

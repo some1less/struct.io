@@ -197,7 +197,7 @@ public class RecommendationEngineTests
     [Fact]
     public async Task UpgradePass_NeverExceedsBudget_NorBreaksCompatibility()
     {
-        var compat = new CompatibilityEngine(TestConfig.Compatibility);
+        var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
         var engine = EngineFor(CatalogFactory.UpgradableCatalog());
 
         var result = await engine.GenerateRecommendationAsync(new RecommendationRequest { Budget = 9000, Purpose = Purpose.Gaming });
@@ -300,7 +300,7 @@ public class RecommendationEngineTests
         var catalog = CatalogFactory.FullCoherentCatalog();
         catalog.Add(Gpu("NVIDIA RTX 4060", 1000, "8"));
         var engine = new RecommendationEngine(new CloningRepository(new StubComponentRepository(catalog)),
-            new CompatibilityEngine(TestConfig.Compatibility), Engines.MultiStart(), new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring), new TestBenchmarks(), TestConfig.Recommendation);
+            new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), Engines.MultiStart(), new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring), new TestBenchmarks(), TestConfig.Recommendation);
 
         var result = await engine.GenerateRecommendationAsync(
             new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [2] });

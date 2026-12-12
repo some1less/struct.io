@@ -22,27 +22,91 @@ public sealed class CpuScorer(IBenchmarkProvider benchmarks, ScoringSettings set
     }
 }
 
-/// <summary>Source: PassMark G3D Mark. Only Gaming and Office score a GPU.</summary>
+/// <summary>Source: PassMark G3D Mark, for every purpose.</summary>
 public sealed class GpuScorer(IBenchmarkProvider benchmarks) : ICategoryScorer
 {
     public Category Category => Category.Gpu;
 
-    public double Score(Component component, Purpose purpose) =>
-        purpose == Purpose.Work ? 0 : benchmarks.Ratio(component, BenchmarkMetric.Gpu) ?? 0;
+    public double Score(Component component, Purpose purpose) => benchmarks.Ratio(component, BenchmarkMetric.Gpu) ?? 0;
 }
 
-/// <summary>Source: the Capacity and Speed specs. Work only: 0.8 × capacity + 0.2 × speed, each against a fixed 128 GB DDR5-6400 reference kit.</summary>
-public sealed class RamScorer : ICategoryScorer
+internal static class Curve
 {
-    private const double ReferenceGb = 128, ReferenceMhz = 6400;
+    public static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Clamp(v, 0, 1);
 
+    /// <summary>log2(value / baseline) / span, capped to 0..1; 0 for a missing (non-positive) value.</summary>
+    public static double Log(double value, double baseline, double span) =>
+        value <= 0 ? 0 : Clamp01(Math.Log2(value / baseline) / span);
+}
+
+/// <summary>Source: the Capacity and Speed specs. share × capacity (log-scaled) + (1 − share) × speed (against a reference MHz).</summary>
+public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
+{
     public Category Category => Category.Ram;
 
     public double Score(Component component, Purpose purpose)
     {
-        if (purpose != Purpose.Work) return 0;
-        double gb = SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0);
-        double mhz = SpecReader.GetNumber(component.TechnicalSpecs, Spec.Speed, 0);
-        return 0.8 * Math.Min(gb / ReferenceGb, 1) + 0.2 * Math.Min(mhz / ReferenceMhz, 1);
+        var s = settings.Ram;
+        double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), s.CapBaseGb, s.CapLogSpan);
+        double speed = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Speed, 0) / s.ReferenceMhz);
+        return s.CapacityShare * cap + (1 - s.CapacityShare) * speed;
+    }
+}
+
+/// <summary>
+/// Source: the Type, Interface and Capacity specs. Speed share (per purpose) × interface bandwidth (log-scaled; HDD at its own
+/// bandwidth, unknown interface 0) + the rest × capacity (log-scaled).
+/// </summary>
+public sealed class StorageScorer(Category category, ScoringSettings settings) : ICategoryScorer
+{
+    public Category Category => category;
+
+    public double Score(Component component, Purpose purpose)
+    {
+        var s = settings.Storage;
+        double hdd = s.HddBandwidthGBps;
+        bool isHdd = SpecReader.GetString(component.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true;
+        double bandwidth = isHdd ? hdd
+            : SpecReader.GetString(component.TechnicalSpecs, Spec.Interface) is { } name && s.InterfaceBandwidthGBps.TryGetValue(name, out var bw) ? bw : 0;
+        double speed = Curve.Log(bandwidth, hdd, Math.Log2(s.InterfaceBandwidthGBps.Values.Max() / hdd));
+        double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), s.CapBaseGb, s.CapLogSpan);
+        double share = s.SpeedShare[purpose];
+        return share * speed + (1 - share) * cap;
+    }
+}
+
+/// <summary>Source: <see cref="CoolerClass"/> (WaterCooled, RadiatorSize, Height specs) / 5.</summary>
+public sealed class CoolerScorer(ScoringSettings settings) : ICategoryScorer
+{
+    public Category Category => Category.Cooler;
+
+    public double Score(Component component, Purpose purpose) => CoolerClass.Of(component, settings.Cooler) / 5.0;
+}
+
+/// <summary>Source: the MaxRam and RamSlots specs. share × max RAM (log-scaled) + (1 − share) × slots (against a full set).</summary>
+public sealed class MotherboardScorer(ScoringSettings settings) : ICategoryScorer
+{
+    public Category Category => Category.Motherboard;
+
+    public double Score(Component component, Purpose purpose)
+    {
+        var s = settings.Board;
+        double maxRam = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.MaxRam, 0), s.MaxRamBaseGb, s.MaxRamLogSpan);
+        double slots = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.RamSlots, 0) / s.FullSlots);
+        return s.MaxRamShare * maxRam + (1 - s.MaxRamShare) * slots;
+    }
+}
+
+/// <summary>Source: the MaxGpuLength and MaxCoolerHeight specs, each against the longest GPU / tallest air cooler in the catalog.</summary>
+public sealed class CaseScorer(ScoringSettings settings) : ICategoryScorer
+{
+    public Category Category => Category.Case;
+
+    public double Score(Component component, Purpose purpose)
+    {
+        var s = settings.Case;
+        double gpu = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.MaxGpuLength, 0) / s.RefGpuLengthMm);
+        double cooler = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.MaxCoolerHeight, 0) / s.RefCoolerHeightMm);
+        return s.GpuShare * gpu + (1 - s.GpuShare) * cooler;
     }
 }

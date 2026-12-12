@@ -4,7 +4,7 @@ using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Recommendation;
 
-/// <summary>Recommendation policy, not compatibility: unscored slots take the cheapest part, so it must still be usable.</summary>
+/// <summary>Recommendation policy, not compatibility: a floor guarantees a minimum that a score only trades against price. Every slot but the PSU is scored.</summary>
 public static class PartFloors
 {
     private static readonly string[] EfficiencyTiers = ["Bronze", "Silver", "Gold", "Platinum", "Titanium"];

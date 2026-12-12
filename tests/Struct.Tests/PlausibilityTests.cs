@@ -9,7 +9,7 @@ namespace Struct.Tests;
 
 public class PlausibilityTests
 {
-    private static readonly CompatibilityEngine Compat = new(TestConfig.Compatibility);
+    private static readonly CompatibilityEngine Compat = new(TestConfig.Compatibility, TestConfig.Scoring);
     // Required power of the default build below: (100 + 200 + 50) * 1.3 = 455 W, so the PSU limit is 910 W.
     private static readonly double[] CatalogPsus = [450, 750, 1000];
 

@@ -11,7 +11,58 @@ namespace Struct.Tests;
 /// </summary>
 public class CompatibilityEngineTests
 {
-    private readonly CompatibilityEngine _engine = new(TestConfig.Compatibility);
+    private readonly CompatibilityEngine _engine = new(TestConfig.Compatibility, TestConfig.Scoring);
+
+    // ---- Cooling --------------------------------------------------------
+
+    private static Component CpuWithTdp(string? tdp) =>
+        tdp == null ? ComponentBuilder.New(Category.Cpu, "cpu") : ComponentBuilder.New(Category.Cpu, "cpu").Spec("TDP", tdp);
+    private static Component AirCooler(string height) => ComponentBuilder.New(Category.Cooler, "air").Spec("WaterCooled", "False").Spec("Height", height);
+    private static Component Aio(string radiator) => ComponentBuilder.New(Category.Cooler, "aio").Spec("WaterCooled", "True").Spec("RadiatorSize", radiator);
+
+    [Fact]
+    public void Cooling_250WCpu_WithAir136_IsRejected_WithTheClassesInTheMessage()
+    {
+        var build = new BuildContext { Cpu = CpuWithTdp("250") };
+
+        var result = _engine.CheckCompatibility(build, AirCooler("136"));
+
+        Assert.Equal(["Cooler too weak: CPU TDP 250 W needs cooler class 4+, cooler is class 2."], result.Violations);
+    }
+
+    [Fact]
+    public void Cooling_250WCpu_With360Aio_IsAccepted() =>
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("250") }, Aio("360")).IsCompatible);
+
+    [Fact]
+    public void Cooling_TheHighestMatchingTdpKeyWins()
+    {
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("150") }, AirCooler("152")).IsCompatible);
+        Assert.False(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("150") }, AirCooler("120")).IsCompatible);
+        Assert.False(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("249") }, AirCooler("120")).IsCompatible);
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("249") }, Aio("240")).IsCompatible);
+    }
+
+    [Fact]
+    public void Cooling_65WCpu_WithClass1_IsAccepted() =>
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("65") }, AirCooler("70")).IsCompatible);
+
+    [Fact]
+    public void Cooling_IsSkipped_WhenTdpOrCoolerClassIsUnknown()
+    {
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp(null) }, AirCooler("70")).IsCompatible);
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("250") }, ComponentBuilder.New(Category.Cooler, "bare")).IsCompatible);
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cooler = AirCooler("70") }, ComponentBuilder.New(Category.Gpu, "gpu")).IsCompatible);
+    }
+
+    [Fact]
+    public void Cooling_ChecksACpuCandidate_AgainstTheCoolerAlreadyInTheBuild()
+    {
+        var build = new BuildContext { Cooler = AirCooler("136") };
+
+        Assert.False(_engine.CheckCompatibility(build, CpuWithTdp("250")).IsCompatible);
+        Assert.True(_engine.CheckCompatibility(build, CpuWithTdp("120")).IsCompatible);
+    }
 
     // ---- Socket ---------------------------------------------------------
 
@@ -251,7 +302,7 @@ public class CompatibilityEngineTests
             Gpu = ComponentBuilder.New(Category.Gpu, "RTX 4070").Spec("TDP", "200")
         };
         Component psu = ComponentBuilder.New(Category.Psu, "Corsair 750W").Spec("Wattage", "750");
-        var strict = new CompatibilityEngine(TestConfig.Compatibility with { PsuHeadroom = 2.5 });
+        var strict = new CompatibilityEngine(TestConfig.Compatibility with { PsuHeadroom = 2.5 }, TestConfig.Scoring);
 
         Assert.False(strict.CheckCompatibility(build, psu).IsCompatible); // (120 + 200 + 50) * 2.5 = 925
     }

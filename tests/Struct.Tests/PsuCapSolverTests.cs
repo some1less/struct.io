@@ -100,7 +100,7 @@ public class PsuCapSolverTests
 
         Assert.Empty(solution.FailedSlots);
         Assert.Equal("NVIDIA RTX 4070", solution.Build[Category.Gpu]!.Name);
-        Assert.False(new CompatibilityEngine(TestConfig.Compatibility).PsuOversized(solution.Build, 450));
+        Assert.False(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring).PsuOversized(solution.Build, 450));
     }
 
     // Greedy takes the 50 W GPU and the cheapest PSU; the 300 W GPU needs the 650 W PSU too (need 540 W).
@@ -126,7 +126,7 @@ public class PsuCapSolverTests
         Assert.Empty(solution.FailedSlots);
         Assert.Equal("NVIDIA RTX 4070", solution.Build[Category.Gpu]!.Name);
         Assert.Equal("Corsair RM650", solution.Build[Category.Psu]!.Name);
-        Assert.False(new CompatibilityEngine(TestConfig.Compatibility).PsuOversized(solution.Build, 450));
+        Assert.False(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring).PsuOversized(solution.Build, 450));
     }
 
     [Fact]

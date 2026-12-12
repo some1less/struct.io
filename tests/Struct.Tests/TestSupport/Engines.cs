@@ -12,7 +12,7 @@ public static class Engines
 {
     private static readonly PerformanceScorer Scorer = new(new TestBenchmarks(), TestConfig.Scoring);
 
-    private static CompatibilityEngine Compat() => new(TestConfig.Compatibility);
+    private static CompatibilityEngine Compat() => new(TestConfig.Compatibility, TestConfig.Scoring);
 
     public static BuildObjective Objective(ObjectiveSettings? settings = null) => new(Scorer, settings ?? TestConfig.Objective);
 
