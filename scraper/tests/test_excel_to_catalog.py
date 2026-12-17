@@ -63,6 +63,17 @@ def test_converts_rows_to_seeder_json(tmp_path):
                                             "Type": "HDD"}
 
 
+def test_row_snapshot_date_overrides_the_global_one_and_blank_falls_back(tmp_path):
+    cols = header("Psu") + ["SnapshotDate"]
+    path = make_book(tmp_path, Psu=[cols, row("Old", specs=[500, "ATX", None, None]) + [None],
+                                    row("New", specs=[500, "ATX", None, None]) + ["2026-12-17"],
+                                    row("Bad", specs=[500, "ATX", None, None]) + ["yesterday"]])
+    assert "Psu, row 4: SnapshotDate must be a YYYY-MM-DD date, got 'yesterday'" in errors_of(path)
+    path = make_book(tmp_path, Psu=[cols, row("Old", specs=[500, "ATX", None, None]) + [None],
+                                    row("New", specs=[500, "ATX", None, None]) + [date(2026, 12, 17)]])
+    assert [c["SnapshotDate"] for c in convert(path, SNAPSHOT)] == ["2026-11-08", "2026-12-17"]
+
+
 def test_reports_every_error_with_sheet_and_row(tmp_path):
     path = make_book(
         tmp_path,

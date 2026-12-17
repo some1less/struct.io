@@ -2,16 +2,21 @@
 
 Polish x-kom parameters -> the TechnicalSpecs columns excel_to_catalog.py expects. The previous workbook is
 kept once as data/catalog.pcpp.xlsx. Run from the repo root:  python3 scraper/xkom_to_catalog.py
+
+Top-up that keeps the workbook (and any hand edits in it): append only the raw records scraped on/after a date,
+each row stamped with its own SnapshotDate:
+    python3 scraper/xkom_to_catalog.py --append-since 2026-12-17 [--max-price Cpu=1164,Gpu=2400]
 """
+import argparse
 import json
 import re
 import shutil
 import sys
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
-from excel_to_catalog import COMMON, SHEETS
+from excel_to_catalog import COMMON, ROW_DATE, SHEETS
 
 REPO = Path(__file__).resolve().parent.parent
 RAW = REPO / "data" / "xkom_raw"
@@ -163,7 +168,55 @@ def to_row(cat, r):
             "PriceSource": "x-kom", "SourceUrl": r["url"], **specs}, None
 
 
-def main():
+def read_raw(cat):
+    path = RAW / f"{cat}.jsonl"
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def append_new(since, max_price, xlsx=XLSX, raw_reader=read_raw):
+    """Add rows for raw records scraped on/after `since` to the existing workbook; returns {sheet: rows added}."""
+    wb = load_workbook(xlsx)
+    added = {}
+    for cat in SHEETS:
+        if cat not in wb.sheetnames:
+            continue
+        ws = wb[cat]
+        columns = [c.value for c in ws[1]]
+        if ROW_DATE not in columns:
+            ws.cell(1, len(columns) + 1, ROW_DATE)
+            columns.append(ROW_DATE)
+        name_col, url_col = columns.index("Name"), columns.index("SourceUrl")
+        names = {r[name_col] for r in ws.iter_rows(min_row=2, values_only=True)}
+        urls = {r[url_col] for r in ws.iter_rows(min_row=2, values_only=True)}
+        added[cat] = 0
+        for r in raw_reader(cat):
+            if r.get("scrapedAt", "") < since or r.get("url") in urls:
+                continue
+            row, _ = to_row(cat, r)
+            if row is None or row["Name"] in names or row["PricePln"] > max_price.get(cat, float("inf")):
+                continue
+            row[ROW_DATE] = r["scrapedAt"]
+            ws.append([row.get(c) for c in columns])
+            names.add(row["Name"])
+            urls.add(r["url"])
+            added[cat] += 1
+    wb.save(xlsx)
+    return added
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--append-since", help="YYYY-MM-DD: append newer raw records to the existing workbook instead of rebuilding it")
+    ap.add_argument("--max-price", default="", help="with --append-since: per-category price cap, e.g. Cpu=1164,Gpu=2400")
+    args = ap.parse_args(argv)
+    if args.append_since:
+        caps = {k: float(v) for k, v in (kv.split("=") for kv in args.max_price.split(",") if kv)}
+        for cat, n in append_new(args.append_since, caps).items():
+            print(f"{cat:12} +{n}")
+        return 0
     if XLSX.exists() and not BACKUP.exists():
         shutil.copy2(XLSX, BACKUP)
     wb = Workbook()
