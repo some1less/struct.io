@@ -1,3 +1,4 @@
+using Struct.BLL.Core;
 using Struct.Evaluation;
 
 namespace Struct.Tests;
@@ -30,16 +31,20 @@ public class RunArchiveTests
         Assert.False(Directory.Exists(dir));
     }
 
+    private static EvaluationRow Row(string solver, Purpose purpose, decimal budget, double? pct) =>
+        new(budget, purpose, solver, null, 0.5, 0.3, pct, budget, true, 8, false, 1, "", "", true);
+
+    private static Finding Hit(string solver, string rule, string status) => new(solver, Purpose.Gaming, 3000, rule, status, "", "", "", "", "");
+
     [Fact]
     public void MultistartSummary_AveragesOnlyScoredMultistartCells()
     {
-        string[] grid =
+        EvaluationRow[] grid =
         [
-            "budget,purpose,solver,topk,lambda,objective,pct_of_optimal,price",
-            "4000,Gaming,multistart,,0.5,0.3,71.72,3950",
-            "6000,Work,multistart,,0.5,0.5,95.00,5900",
-            "8000,Work,multistart,,0.5,0.5,,7900",
-            "4000,Gaming,greedy,,0.5,0.1,10.00,2000",
+            Row("multistart", Purpose.Gaming, 4000, 71.72),
+            Row("multistart", Purpose.Work, 6000, 95.00),
+            Row("multistart", Purpose.Work, 8000, null),
+            Row("greedy", Purpose.Gaming, 4000, 10.00),
         ];
 
         Assert.Equal(("83.36", "71.72", "Gaming 4000"), RunArchive.MultistartSummary(grid));
@@ -48,16 +53,15 @@ public class RunArchiveTests
     [Fact]
     public void LiveViolations_CountsOnlyMultistartViolations_PerRule()
     {
-        string[] sanity =
+        Finding[] findings =
         [
-            "solver,purpose,budget,rule,status,part",
-            "multistart,Gaming,3000,gaming_ssd_capacity,violation,\"SSD, 256GB\"",
-            "multistart,Gaming,3500,gaming_ssd_capacity,violation,x",
-            "multistart,Office,3000,psu_oversized,exempt,x",
-            "exact,Gaming,3000,psu_oversized,violation,x",
-            "multistart,Work,4000,ram_share,violation,x",
+            Hit("multistart", "gaming_ssd_capacity", "violation"),
+            Hit("multistart", "gaming_ssd_capacity", "violation"),
+            Hit("multistart", "psu_oversized", "exempt"),
+            Hit("exact", "psu_oversized", "violation"),
+            Hit("multistart", "ram_share", "violation"),
         ];
 
-        Assert.Equal("gaming_ssd_capacity=2;ram_share=1", RunArchive.LiveViolations(sanity));
+        Assert.Equal("gaming_ssd_capacity=2;ram_share=1", RunArchive.LiveViolations(findings));
     }
 }

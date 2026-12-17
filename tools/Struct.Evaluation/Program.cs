@@ -4,5 +4,5 @@ using Struct.Evaluation;
 var root = Directory.GetCurrentDirectory();
 var catalog = args.FirstOrDefault() ?? EvaluationSetup.DefaultCatalog;
 var run = RunArchive.Start(root, catalog, args.Length > 1 ? args[1] : null, args);
-EvaluationSetup.FromRepo(root, catalog).WriteAll(run.Dir);
-run.Finish();
+var (grid, sanity) = EvaluationSetup.FromRepo(root, catalog).WriteAll(run.Dir);
+run.Finish(grid, sanity);
