@@ -223,6 +223,31 @@ public class BuildSolverTests
     }
 
     [Fact]
+    public void LocalSearch_PaysForAnUpgrade_WithACheaperPartInAnotherSlot()
+    {
+        // Greedy spends 7250 of 7600. The 64 GB kit is +600, so no single move buys it, and the cheaper SSD alone
+        // lowers the objective. Together they cost +300 and gain 0.10·0.4 − 0.07·0.1 = 0.033.
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.AddRange([
+            ComponentBuilder.New(Category.Ram, "Kit 64GB DDR5").Price(1100)
+                .Spec("Type", "DDR5").Spec("Capacity", "64").Spec("Speed", "6000").Spec("Modules", "2"),
+            ComponentBuilder.New(Category.Ssd, "Budget 1TB").Price(100).Spec("Capacity", "1000").Spec("Interface", "NVMe")
+        ]);
+        var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
+        scores["Kit 64GB DDR5"] = 0.9;
+        scores["Budget 1TB"] = 0.4;
+        var scorer = new FixedScorer(scores);
+        var problem = Engines.Problem(catalog, 7600m);
+
+        var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
+        var local = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        Assert.Equal("Corsair Vengeance 32GB DDR5", greedy.Build.Ram!.Name);
+        Assert.Equal("Kit 64GB DDR5", local.Build.Ram!.Name);
+        Assert.Equal("Budget 1TB", local.Build[Category.Ssd]!.Name);
+    }
+
+    [Fact]
     public void LocalSearch_TakesACheaperPartThatImprovesTheObjective()
     {
         // The 4070 outscores the CPU by far more than the threshold; the cheaper 4060 loses 0.35·0.39 of GPU score

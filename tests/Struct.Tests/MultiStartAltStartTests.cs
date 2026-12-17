@@ -24,15 +24,16 @@ public class MultiStartAltStartTests
     }
 
     // Budget 9000 leaves 3300 after the greedy build, so the 4400 GPU is +3400 and no single move buys it, and a CPU
-    // downgrade alone lowers the objective.
+    // downgrade alone lowers the objective. The strong GPU needs the 650 W PSU, so the trade changes three slots.
     private static (BuildProblem Problem, FixedScorer Scorer) CpuHeavyProblem()
     {
         var catalog = CatalogFactory.FullCoherentCatalog()
             .Where(c => c.Category is not (Category.Cpu or Category.Gpu or Category.Psu)).ToList();
         catalog.AddRange([
             Cpu("CPU mid", 2000), Cpu("CPU cheap", 600),
-            Gpu("GPU weak", 1000, 50), Gpu("GPU strong", 4400, 100),
-            ComponentBuilder.New(Category.Psu, "PSU 450").Price(300).Spec("Wattage", "450")
+            Gpu("GPU weak", 1000, 50), Gpu("GPU strong", 4400, 300),
+            ComponentBuilder.New(Category.Psu, "PSU 450").Price(300).Spec("Wattage", "450"),
+            ComponentBuilder.New(Category.Psu, "PSU 650").Price(400).Spec("Wattage", "650")
         ]);
         var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
         scores["CPU mid"] = 0.6; scores["CPU cheap"] = 0.4;

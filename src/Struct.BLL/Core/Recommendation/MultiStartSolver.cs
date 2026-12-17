@@ -10,7 +10,7 @@ namespace Struct.BLL.Core.Recommendation;
 /// Greedy commits to a platform with its first picks and local search changes at most two slots at a time, so it
 /// cannot move CPU, board and RAM together. The unrestricted run goes first and ties keep it: never worse than inner.
 /// A non-empty AltStartSlotTolerances repeats the unrestricted and platform runs with those slot tolerances: greedy's
-/// GPU slot cap leaves Gaming CPU-heavy, and local search has no CPU-down + GPU-up trade. It doubles the inner runs for the profiles that set it.
+/// GPU slot cap leaves Gaming CPU-heavy, and local search changes at most two slots while a CPU-down + GPU-up trade often needs a bigger PSU too. It doubles the inner runs for the profiles that set it.
 /// </summary>
 public class MultiStartSolver : IBuildSolver
 {
