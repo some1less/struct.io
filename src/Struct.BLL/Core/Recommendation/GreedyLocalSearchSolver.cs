@@ -7,8 +7,10 @@ namespace Struct.BLL.Core.Recommendation;
 /// <summary>
 /// Greedy construction, then local search on (filled slots, <see cref="BuildObjective"/>) in two phases.
 /// Completion fills an empty slot, alone or together with a change to one filled slot that frees the money or makes
-/// it fit (repair, e.g. a cheaper GPU so the CPU fits); the fill with the best Δobjective goes first. It runs first
-/// because a missing slot outweighs any score (as in the exact solver) and upgrades would spend what a repair needs.
+/// it fit (repair, e.g. a cheaper GPU so the CPU fits). A fill must leave the cheapest part of every other empty slot
+/// affordable (greedy's reserve) while any fill can; among those, a fill that gains is ranked like an upgrade, per extra
+/// złoty, and one that only fits by giving up objective by the least loss. It runs first because a missing slot
+/// outweighs any score (as in the exact solver) and upgrades would spend what a repair needs.
 /// Improvement then changes one slot at a time: a free move with a gain first, then the most Δobjective per extra
 /// złoty, so leftover money goes where it buys the most, not on one pricey part. A free CPU or GPU also moves together
 /// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing; a free CPU
@@ -33,7 +35,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         var build = solution.Build;
 
         // (filled, objective) rises with every move and no move empties a slot ⇒ each loop terminates
-        while (BestMove(problem, build, FillMoves(problem, build)) is { } fill)
+        while (BestMove(problem, build, FillMoves(problem, build), keepReserve: true) is { } fill)
             foreach (var part in fill) build.Assign(part);
         _greedy.RightSizePsu(problem, build);
         // shortcut: at most 3 rounds, since a right-size lowers the objective and could in theory cycle with the upgrades; raise it if a run still ends with unspent money after a right-size.
@@ -74,14 +76,20 @@ public class GreedyLocalSearchSolver : IBuildSolver
             .Concat(from swap in swaps from fill in fills select new[] { swap, fill });
     }
 
-    private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves)
+    /// <summary>The best-ranked move; with <paramref name="keepReserve"/>, the best one that leaves the cheapest compatible
+    /// part of every other empty slot affordable, if any move does.</summary>
+    private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves, bool keepReserve = false)
     {
         var weights = problem.Profile.Weights;
         var psuFloor = problem.PsuFloorWatts();
         double current = _objective.Evaluate(build, weights, problem.Purpose);
         decimal total = build.Components.Sum(c => c.Price);
-        (int Filled, int Free, double Gain) bestRank = default;
-        Component[]? best = null;
+        (int Filled, int Free, double Gain) bestRank = default, keptRank = default;
+        Component[]? best = null, kept = null;
+        // The reserve without compatibility, a lower bound of it: a cheap test before the full one.
+        var cheapest = keepReserve
+            ? problem.Profile.Sequence.ToDictionary(c => c, c => problem.Candidates[c].Select(p => p.Price).DefaultIfEmpty(0).Min())
+            : null;
 
         foreach (var move in moves)
         {
@@ -97,17 +105,20 @@ public class GreedyLocalSearchSolver : IBuildSolver
             // Equal objective at a lower cost counts: (objective, -cost) still rises with every move, so the loop ends.
             if (filled == 0 && (delta < 0 || (delta == 0 && extra >= 0))) continue;
 
-            // A fill is judged by what it does to the objective: "free" would favour the repair that saves the most money.
-            var rank = filled > 0 ? (filled, 0, delta) : (0, extra <= 0 ? 1 : 0, extra <= 0 ? delta : delta / (double)extra);
-            if (rank.CompareTo(bestRank) <= 0) continue;
+            // Only a move that loses nothing counts as free: else the repair that saves the most money would win.
+            var rank = delta >= 0 ? (filled, extra <= 0 ? 1 : 0, extra <= 0 ? delta : delta / (double)extra) : (filled, -1, delta);
+            bool better = rank.CompareTo(bestRank) > 0;
+            bool keep = cheapest != null && rank.CompareTo(keptRank) > 0
+                && total + extra + problem.Profile.Sequence.Where(c => trial[c] == null).Sum(c => cheapest[c]) <= problem.Budget;
+            if (!better && !keep) continue;
 
             // The trial already holds the whole move, so re-assigning one part validates the whole new build; the cap needs the PSU part.
             if (!_compatibilityEngine.Fits(trial, move.FirstOrDefault(p => p.Category == Category.Psu) ?? move[^1], psuFloor)) continue;
 
-            bestRank = rank;
-            best = move;
+            if (better) (bestRank, best) = (rank, move);
+            if (keep && total + extra + _greedy.Reserve(problem, trial) <= problem.Budget) (keptRank, kept) = (rank, move);
         }
 
-        return best;
+        return kept ?? best;
     }
 }

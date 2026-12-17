@@ -41,7 +41,6 @@ public class GreedySolver : IBuildSolver
         {
             var category = sequence[i];
             if (problem.IsPinned(category)) continue;
-            var open = sequence.Where(c => c != category && solution.Build[c] == null).ToList();
             decimal slotBudget = budgets[category];
             decimal maxPrice = Math.Max(0, Math.Min(slotBudget * _settings.SlotBudgetTolerance, problem.Budget - spent));
 
@@ -49,7 +48,7 @@ public class GreedySolver : IBuildSolver
                 .Where(c => c.Price <= maxPrice)
                 .Where(c => _compatibilityEngine.CheckCompatibility(solution.Build, c).IsCompatible)
                 .OrderByDescending(c => _scorer.CalculateScore(c, problem.Purpose)).ThenBy(c => c.Price).ThenBy(c => c.Id)
-                .FirstOrDefault(c => c.Price + Reserve(problem, open, solution.Build, c) <= problem.Budget - spent);
+                .FirstOrDefault(c => c.Price + Reserve(problem, With(solution.Build, c)) <= problem.Budget - spent);
 
             if (best == null)
             {
@@ -92,14 +91,18 @@ public class GreedySolver : IBuildSolver
         return true;
     }
 
-    // shortcut: each open slot is priced alone against the build plus this pick, not against the other open slots
+    /// <summary>What the cheapest compatible part of every slot still empty in <paramref name="build"/> costs.</summary>
+    // shortcut: each empty slot is priced alone against the build, not against the other empty slots
     // (the cheapest board may not fit the cheapest case); the local-search repair move covers what this misses.
-    private decimal Reserve(BuildProblem problem, IEnumerable<Category> open, BuildContext build, Component pick)
+    internal decimal Reserve(BuildProblem problem, BuildContext build) =>
+        // A slot with no compatible part reserves 0: it fails either way.
+        problem.Profile.Sequence.Where(c => build[c] == null).Sum(next => problem.Candidates[next].OrderBy(c => c.Price)
+            .FirstOrDefault(c => _compatibilityEngine.CheckCompatibility(build, c).IsCompatible)?.Price ?? 0);
+
+    private static BuildContext With(BuildContext build, Component pick)
     {
         var trial = build.Clone();
         trial.Assign(pick);
-        // A slot with no compatible part reserves 0: it fails either way.
-        return open.Sum(next => problem.Candidates[next].OrderBy(c => c.Price)
-            .FirstOrDefault(c => _compatibilityEngine.CheckCompatibility(trial, c).IsCompatible)?.Price ?? 0);
+        return trial;
     }
 }

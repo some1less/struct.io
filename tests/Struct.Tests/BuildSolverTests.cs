@@ -317,6 +317,51 @@ public class BuildSolverTests
         Assert.Equal("Strong AIO", local.Build.Cooler!.Name);
     }
 
+    [Fact]
+    public void LocalSearch_FillsAnEmptySlot_OnlyWithWhatLeavesTheOtherEmptySlotAffordable()
+    {
+        // Greedy skips the RAM and both SSDs (each costs more than its slot budget) and keeps the cheaper board for them.
+        // 2650 zł is left. The 2 TB SSD with the better board gains the most but leaves 750 for a 1500 RAM, and no
+        // single change frees enough after it; only the 1 TB SSD leaves the RAM affordable.
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Ram or Category.Ssd)).ToList();
+        catalog.AddRange([
+            ComponentBuilder.New(Category.Ram, "RAM 32GB").Price(1500)
+                .Spec("Type", "DDR5").Spec("Capacity", "32").Spec("Speed", "6000").Spec("Modules", "2"),
+            ComponentBuilder.New(Category.Ssd, "SSD 1TB").Price(1100).Spec("Capacity", "1000").Spec("Interface", "NVMe"),
+            ComponentBuilder.New(Category.Ssd, "SSD 2TB").Price(1800).Spec("Capacity", "2000").Spec("Interface", "NVMe"),
+            ComponentBuilder.New(Category.Motherboard, "Better board").Price(900)
+                .Spec("Socket", "AM5").Spec("RamType", "DDR5").Spec("FormFactor", "ATX").Spec("RamSlots", "4").Spec("MaxRam", "128")
+        ]);
+        var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
+        scores["RAM 32GB"] = 0.3;
+        scores["SSD 2TB"] = 1.0;
+        scores["Better board"] = 1.0;
+        var scorer = new FixedScorer(scores);
+        var problem = Engines.Problem(catalog, 9000m);
+
+        var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
+        var local = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        Assert.Equal(["Ram", "Ssd"], greedy.FailedSlots.Select(f => f.Category).Order());
+        Assert.Equal("MSI B650 Tomahawk", greedy.Build.Motherboard!.Name);
+        Assert.Empty(local.FailedSlots);
+        Assert.Equal("SSD 1TB", local.Build[Category.Ssd]!.Name);
+    }
+
+    [LocalCatalogFact]
+    public void MultiStart_LowBudgetGaming_IsCompleteAndCloseToExact()
+    {
+        // Harness v9: 7 of 8 slots at 3000 zł, a Pentium + GT 1030 at 54–57 % of exact at 3125 and 3250 zł.
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), EvaluationSetup.DefaultCatalog);
+
+        var misses = harness.Grid([3000m, 3125m, 3250m])
+            .Where(r => r is { Purpose: Purpose.Gaming, Solver: "multistart" } && !(r.Complete && r.PctOfOptimal >= 95))
+            .Select(r => $"{r.Budget}: {r.Filled} slots, {r.PctOfOptimal:F2} % of exact, {r.Cpu} + {r.Gpu}")
+            .ToList();
+
+        Assert.True(misses.Count == 0, string.Join("\n", misses));
+    }
+
     [LocalCatalogFact]
     public void LocalSearch_CompletesTheBuild_WhereExactDid()
     {
