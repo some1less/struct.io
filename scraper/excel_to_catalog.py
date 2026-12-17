@@ -6,7 +6,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -16,6 +16,8 @@ XLSX = REPO / "data" / "catalog.xlsx"
 OUTPUT = REPO / "data" / "clean_database.json"
 
 COMMON = ["Name", "Brand", "PricePln", "PriceSource", "SourceUrl"]
+# Optional column: the day this row's price was collected; blank rows use --snapshot-date.
+ROW_DATE = "SnapshotDate"
 
 # Spec columns = the TechnicalSpecs keys each C# parser reads (src/Struct.BLL/Core/Specs/Spec.cs).
 SHEETS = {
@@ -65,7 +67,7 @@ def _read_sheet(ws, sheet, snapshot, errors, seen, warnings):
     rows = ws.iter_rows(values_only=True)
     columns = [_clean(c) for c in next(rows, ())]
     header_errors = [f"missing column {c}" for c in COMMON if c not in columns]
-    header_errors += [f"unknown column {c}" for c in columns if c and c not in COMMON and c not in SHEETS[sheet]]
+    header_errors += [f"unknown column {c}" for c in columns if c and c not in COMMON + [ROW_DATE] and c not in SHEETS[sheet]]
     errors += [f"{sheet}, row 1: {e}" for e in header_errors]
     if header_errors:
         return []
@@ -92,6 +94,8 @@ def _check_row(cells, specs, where, seen):
     elif name is not None:
         seen[name] = where
     errors += [e for e in (_check_cell(c, cells.get(c)) for c in COMMON + specs) if e]
+    if _row_date(cells) is None and cells.get(ROW_DATE) is not None:
+        errors.append(f"{ROW_DATE} must be a YYYY-MM-DD date, got {cells[ROW_DATE]!r}")
     return errors
 
 
@@ -130,9 +134,21 @@ def _item(sheet, cells, snapshot):
         "PricePln": _number(cells["PricePln"]),
         "PriceSource": str(cells["PriceSource"]),
         "SourceUrl": str(cells["SourceUrl"]),
-        "SnapshotDate": snapshot,
+        "SnapshotDate": _row_date(cells) or snapshot,
         "TechnicalSpecs": specs | FIXED_SPECS.get(sheet, {}),
     }
+
+
+def _row_date(cells):
+    value = cells.get(ROW_DATE)
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    try:
+        return date.fromisoformat(value).isoformat() if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def _clean(value):

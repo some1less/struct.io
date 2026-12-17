@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 import xkom_to_catalog as xk
 from excel_to_catalog import _check_row, COMMON, SHEETS
@@ -130,9 +130,33 @@ def test_main_writes_every_sheet_drops_duplicates_and_backs_up_once(monkeypatch,
     monkeypatch.setattr(xk, "XLSX", xlsx)
     monkeypatch.setattr(xk, "BACKUP", backup)
 
-    xk.main()
+    xk.main([])
 
     wb = load_workbook(xlsx)
     assert backup.read_bytes() == b"previous workbook"
     assert wb.sheetnames == list(SHEETS)
     assert [r[0] for r in wb["Cpu"].iter_rows(min_row=2, values_only=True)] == ["Ryzen A", "Ryzen B"]
+
+
+def test_append_keeps_existing_rows_and_adds_only_new_priced_rows_with_their_own_date(tmp_path):
+    cpu = {"Gniazdo procesora (socket)": "Socket AM5", "Pobór mocy (TDP)": "65 W"}
+    old = {**record(cpu, fullName="Old", url="https://x/old", scrapedAt="2026-11-26"), "price": 999}
+    raws = [old,
+            record(cpu, fullName="New", url="https://x/new", scrapedAt="2026-12-17"),
+            record(cpu, fullName="Dear", url="https://x/dear", scrapedAt="2026-12-17", price=5000),
+            {**record(cpu, fullName="Old", url="https://x/old", scrapedAt="2026-12-17"), "price": 1}]
+    wb = Workbook()
+    wb.remove(wb.active)
+    for cat in SHEETS:
+        wb.create_sheet(cat).append(COMMON + SHEETS[cat])
+    ws = wb["Cpu"]
+    ws.append(["Old", "AMD", 123, "x-kom", "https://x/old", 6, 12, 3.5, 4.5, 65, "AM5", "DDR5"])
+    xlsx = tmp_path / "catalog.xlsx"
+    wb.save(xlsx)
+
+    added = xk.append_new("2026-12-17", {"Cpu": 2000}, xlsx, lambda cat: raws if cat == "Cpu" else [])
+
+    rows = list(load_workbook(xlsx)["Cpu"].iter_rows(min_row=2, values_only=True))
+    assert added["Cpu"] == 1
+    assert rows[0] == ("Old", "AMD", 123, "x-kom", "https://x/old", 6, 12, 3.5, 4.5, 65, "AM5", "DDR5", None)
+    assert (rows[1][0], rows[1][-1]) == ("New", "2026-12-17") and len(rows) == 2

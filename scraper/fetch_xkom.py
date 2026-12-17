@@ -2,6 +2,8 @@
 
 Resumable: products already in a file are skipped. Run from the repo root:
     python3 scraper/fetch_xkom.py [--per-cat 100]
+Budget top-up (new products only, cheapest first):
+    python3 scraper/fetch_xkom.py --cats Gpu,Psu --sort price_asc --max-price 2000 --per-cat 50 --exclude 'GT ?710'
 """
 import argparse
 import datetime
@@ -38,9 +40,13 @@ def state(path):
             req = urllib.request.Request(BASE + path, headers={"User-Agent": UA, "Accept-Language": "pl-PL,pl;q=0.9"})
             html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
             m = re.search(r"window\.__INITIAL_STATE__\['app'\] = ", html)
+            if not m:
+                sys.exit(f"{path}: no embedded state (captcha or block page?); stopping")
             return json.JSONDecoder().raw_decode(html[m.end():])[0]
         except Exception as e:
             print(f"  attempt {attempt + 1} {path}: {e}", file=sys.stderr, flush=True)
+            if getattr(e, "code", None) in (403, 429):
+                sys.exit(f"HTTP {e.code} on {path}; stopping so the IP is not banned")
             if getattr(e, "code", None) == 404:
                 return None  # the product is gone; retrying will not bring it back
             if attempt < 2:
@@ -50,18 +56,26 @@ def state(path):
     return None
 
 
-def listing(path, n):
-    """First n (id, webUrl) pairs of a category listing in x-kom's default order."""
-    found, page = {}, 1
-    while len(found) < n:
-        s = state(f"{path}?page={page}")
+def listing(path, n, sort=None, max_price=None, exclude=None, known=()):
+    """First n (id, webUrl) pairs of a category listing (x-kom's default order, or sort_by=<sort>), skipping ids in
+    known and names matching exclude. With a price_asc sort, max_price ends the walk at the first dearer product."""
+    found, page, past_max = {}, 1, False
+    while len(found) < n and not past_max:
+        s = state(f"{path}?page={page}" + (f"&sort_by={sort}" if sort else ""))
         if not s:
             break
         ids = [x["id"] for x in (s.get("productsLists") or {}).get("listingContainer", [])]
         products = s.get("products") or {}
         for i in ids:
-            if "webUrl" in (products.get(i) or {}):
-                found.setdefault(i, products[i]["webUrl"])
+            p = products.get(i) or {}
+            if "webUrl" not in p or i in known:
+                continue
+            if max_price and (p.get("price") or 0) > max_price:
+                past_max = True
+                break
+            if exclude and exclude.search(p.get("fullName", "")):
+                continue
+            found.setdefault(i, p["webUrl"])
         if not ids or page >= (s.get("listing") or {}).get("totalPages", page):
             break
         page += 1
@@ -108,14 +122,21 @@ def saved_ids(out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-cat", type=int, default=100)
+    ap.add_argument("--cats", help="comma-separated categories to fetch (default: all)")
+    ap.add_argument("--sort", help="x-kom sort_by value, e.g. price_asc")
+    ap.add_argument("--max-price", type=int, help="stop at the first product dearer than this (needs --sort price_asc)")
+    ap.add_argument("--exclude", type=re.compile, help="regex; listing names matching it are not fetched")
     args = ap.parse_args()
+    cats = args.cats.split(",") if args.cats else list(CATEGORIES)
     os.makedirs(OUT, exist_ok=True)
-    for cat, sources in CATEGORIES.items():
+    for cat in cats:
+        sources = CATEGORIES[cat]
         out = os.path.join(OUT, f"{cat}.jsonl")
         done = saved_ids(out)
         with open(out, "a", encoding="utf-8") as f:
             for path, share in sources:
-                todo = [(i, url) for i, url in listing(path, round(args.per_cat * share)) if i not in done]
+                todo = [(i, url) for i, url in listing(path, round(args.per_cat * share), sort=args.sort,
+                                                       max_price=args.max_price, exclude=args.exclude, known=done) if i not in done]
                 print(f"{cat}: {path} -> {len(todo)} to fetch", flush=True)
                 for n, (pid, url) in enumerate(todo, 1):
                     s = state(url)
