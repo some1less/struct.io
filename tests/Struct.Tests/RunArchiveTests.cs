@@ -7,13 +7,27 @@ public class RunArchiveTests
     [Fact]
     public void Start_RefusesAFolderThatHoldsFiles_AndLeavesItUntouched()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var root = Directory.CreateTempSubdirectory().FullName;
+        var dir = Path.Combine(root, "data", "eval", "runs", "old");
+        Directory.CreateDirectory(dir);
         var kept = Path.Combine(dir, "grid.csv");
         File.WriteAllText(kept, "old run");
 
-        Assert.Throws<InvalidOperationException>(() => RunArchive.Start(dir, "missing.json", dir, []));
+        var e = Assert.Throws<InvalidOperationException>(() => RunArchive.Start(root, "missing.json", dir, []));
+        Assert.Contains("not empty", e.Message);
         Assert.Equal(["grid.csv"], Directory.GetFiles(dir).Select(Path.GetFileName));
         Assert.Equal("old run", File.ReadAllText(kept));
+    }
+
+    [Fact]
+    public void Start_RefusesAFolderOutsideData_BeforeWritingAnything()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        var dir = Path.Combine(root, "eval-out");
+
+        var e = Assert.Throws<InvalidOperationException>(() => RunArchive.Start(root, "missing.json", "eval-out", []));
+        Assert.Contains("outside", e.Message);
+        Assert.False(Directory.Exists(dir));
     }
 
     [Fact]
