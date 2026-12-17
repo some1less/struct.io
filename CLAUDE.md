@@ -30,7 +30,7 @@ npm run test:e2e
 python excel_to_catalog.py --snapshot-date YYYY-MM-DD      # data/catalog.xlsx -> data/clean_database.json
 pytest
 
-# Evaluation harness: greedy vs greedy+LS vs multi-start vs exact grid + TopK/λ sweeps + plausibility pass → data/eval/*.csv (gitignored)
+# Evaluation harness: greedy vs greedy+LS vs multi-start vs exact grid + TopK/λ sweeps + plausibility pass → data/eval/runs/<time>/ (gitignored)
 dotnet run -c Release --project tools/Struct.Evaluation [path/to/clean_database.json] [output/dir]
 
 # HTTP smoke checks against a running API
@@ -41,7 +41,7 @@ dotnet ef migrations add <Name> --project src/Struct.DAL --startup-project src/S
 dotnet ef database update      --project src/Struct.DAL --startup-project src/Struct.API
 ```
 
-The plausibility pass runs the live solver and exact on budgets 3000-25000. It writes `sanity.csv` next to `grid.csv`, one row per finding (`violation`, `exempt` or `report`). The rules and all thresholds live in `tools/Struct.Evaluation/Plausibility.cs`. The optional second argument sets the output directory (default `data/eval`). Keep it under `data/` (gitignored): `sanity.csv` lists catalog part names.
+The plausibility pass runs the live solver and exact on budgets 3000-25000. It writes `sanity.csv` next to `grid.csv`, one row per finding (`violation`, `exempt` or `report`). The rules and all thresholds live in `tools/Struct.Evaluation/Plausibility.cs`. Every run gets its own folder, by default `data/eval/runs/<local time>/`; the optional second argument sets another one, which must be empty (a run never overwrites another). The folder also keeps `run.json` (commit, dirty flag, catalog sha256, duration), copies of the catalog and `appsettings.json`, and `changes.patch` when the tree is dirty. Each finished run appends its headline numbers to `data/eval/history.csv`. Keep output under `data/` (gitignored): `sanity.csv` lists catalog part names.
 
 Note the Postgres port mismatch: `appsettings.json` points at `localhost:5432`, but `compose.yaml` publishes the DB container on host port **5322**. Running the API on the host against the Dockerized DB requires overriding the connection string's port.
 

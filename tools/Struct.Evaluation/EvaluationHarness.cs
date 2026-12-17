@@ -64,11 +64,13 @@ public sealed class EvaluationHarness
         }
     }
 
-    public void WriteAll(string outputDir)
+    /// <summary>Writes every CSV and returns the grid and sanity results, so callers need not parse them back.</summary>
+    public (IReadOnlyList<EvaluationRow> Grid, SanityResult Sanity) WriteAll(string outputDir)
     {
         WarmUp();
         Directory.CreateDirectory(outputDir);
-        Write(Path.Combine(outputDir, "grid.csv"), Grid(Budgets.Concat(HeldOutBudgets).Order()));
+        var grid = Grid(Budgets.Concat(HeldOutBudgets).Order()).ToList();
+        Write(Path.Combine(outputDir, "grid.csv"), grid);
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
         var sanity = Sanity(SanityBudgets);
@@ -76,6 +78,7 @@ public sealed class EvaluationHarness
         File.WriteAllLines(sanityPath, sanity.Findings.Select(f => f.ToCsv()).Prepend(Finding.Header));
         Console.WriteLine($"wrote {sanityPath}");
         Console.WriteLine(Plausibility.Summary(sanity));
+        return (grid, sanity);
     }
 
     public SanityResult Sanity(IEnumerable<decimal> budgets)
