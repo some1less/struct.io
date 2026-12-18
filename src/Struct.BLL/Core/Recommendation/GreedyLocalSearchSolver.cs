@@ -15,6 +15,7 @@ namespace Struct.BLL.Core.Recommendation;
 /// złoty, so leftover money goes where it buys the most, not on one pricey part. A free CPU or GPU also moves together
 /// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing; a free CPU
 /// also moves together with every cooler, because a hotter CPU needs a stronger cooler in the same move.
+/// When no such move is left, an exchange buys an upgrade the leftover cannot pay with a cheaper part in another slot.
 /// </summary>
 public class GreedyLocalSearchSolver : IBuildSolver
 {
@@ -41,7 +42,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         // shortcut: at most 3 rounds, since a right-size lowers the objective and could in theory cycle with the upgrades; raise it if a run still ends with unspent money after a right-size.
         for (int round = 0; round < 3; round++)
         {
-            while (BestMove(problem, build, SingleMoves(problem)) is { } move)
+            while ((BestMove(problem, build, SingleMoves(problem)) ?? BestMove(problem, build, ExchangeMoves(problem, build))) is { } move)
                 foreach (var part in move) build.Assign(part);
             if (!_greedy.RightSizePsu(problem, build)) break;
         }
@@ -65,6 +66,32 @@ public class GreedyLocalSearchSolver : IBuildSolver
                                  from cooler in problem.Candidates[Category.Cooler]
                                  select new[] { cpu, cooler });
         return singles.Concat(pairs);
+    }
+
+    // An upgrade the leftover cannot pay, together with a cheaper part in another slot. Each side keeps only the parts
+    // that no cheaper part of its slot matches on the objective: any other part costs more for no more gain.
+    private IEnumerable<Component[]> ExchangeMoves(BuildProblem problem, BuildContext build)
+    {
+        var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c) && build[c] != null).ToList();
+        decimal left = problem.Budget - build.Components.Sum(c => c.Price);
+        double current = _objective.Evaluate(build, problem.Profile.Weights, problem.Purpose);
+        var ups = free.SelectMany(c => Front(problem, build, c, p => p.Price - build[c]!.Price > left, current)).ToList();
+        var downs = free.SelectMany(c => Front(problem, build, c, p => p.Price < build[c]!.Price, double.NegativeInfinity)).ToList();
+        return from up in ups from down in downs where down.Category != up.Category select new[] { up, down };
+    }
+
+    private IEnumerable<Component> Front(BuildProblem problem, BuildContext build, Category category, Func<Component, bool> priced, double above)
+    {
+        foreach (var part in problem.Candidates[category].Where(priced).OrderBy(p => p.Price))
+        {
+            if (!_compatibilityEngine.CheckCompatibility(build, part).IsCompatible) continue;
+            var trial = build.Clone();
+            trial.Assign(part);
+            double value = _objective.Evaluate(trial, problem.Profile.Weights, problem.Purpose);
+            if (value <= above) continue;
+            above = value;
+            yield return part;
+        }
     }
 
     private static IEnumerable<Component[]> FillMoves(BuildProblem problem, BuildContext build)
