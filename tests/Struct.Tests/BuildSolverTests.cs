@@ -111,7 +111,7 @@ public class BuildSolverTests
     public void BruteForceCatalog_HasOfficeOptimaTheBottleneckPenaltyShapes()
     {
         // Without a binding penalty the theory above would never exercise the penalty-aware bound.
-        var noPenalty = new BuildObjective(new PerformanceScorer(), PenaltyEverywhere with { BottleneckWeight = 0 });
+        var noPenalty = new BuildObjective(new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring), PenaltyEverywhere with { BottleneckWeight = 0 });
         var withPenalty = Engines.Objective(PenaltyEverywhere);
 
         var penalised = BruteForceCases().Select(c => Engines.Problem(BruteForceCatalog(), (int)c[0], (Purpose)c[1]))
@@ -128,7 +128,7 @@ public class BuildSolverTests
     // Every combination, each slot filled with any affordable compatible part or left empty; best by (filled, objective).
     private static (int Filled, double Objective, BuildContext Build) BruteForce(BuildProblem problem, BuildObjective objective)
     {
-        var compat = new CompatibilityEngine(TestConfig.Compatibility);
+        var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
         var sequence = problem.Profile.Sequence;
         (int, double) best = (-1, double.NegativeInfinity);
         var bestBuild = new BuildContext();
@@ -292,11 +292,81 @@ public class BuildSolverTests
         Assert.Contains("4060", local.Build.Gpu!.Name);
     }
 
+    [Fact]
+    public void LocalSearch_TakesACpuUpgrade_ThatNeedsAStrongerCooler_AsOnePairMove()
+    {
+        // The hot CPU does not fit the Office CPU slot budget, so greedy buys the cool one. The hot CPU alone breaks the cooler rule
+        // and a stronger cooler alone gains nothing; together they are an upgrade.
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Cpu or Category.Cooler)).ToList();
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Cool CPU").Price(1000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65"));
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "Hot CPU").Price(3000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "250"));
+        catalog.Add(ComponentBuilder.New(Category.Cooler, "Weak air").Price(100)
+            .Spec("CpuSockets", "AM5").Spec("WaterCooled", "False").Spec("Height", "90"));
+        catalog.Add(ComponentBuilder.New(Category.Cooler, "Strong AIO").Price(500)
+            .Spec("CpuSockets", "AM5").Spec("WaterCooled", "True").Spec("RadiatorSize", "360"));
+        var scorer = new FixedScorer(new() { ["Cool CPU"] = 0.3, ["Hot CPU"] = 0.9 });
+        var problem = Engines.Problem(catalog, 9000m, Purpose.Office);
+
+        var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
+        var local = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        Assert.Equal("Cool CPU", greedy.Build.Cpu!.Name);
+        Assert.Equal("Hot CPU", local.Build.Cpu!.Name);
+        Assert.Equal("Strong AIO", local.Build.Cooler!.Name);
+    }
+
+    [Fact]
+    public void LocalSearch_FillsAnEmptySlot_OnlyWithWhatLeavesTheOtherEmptySlotAffordable()
+    {
+        // Greedy skips the RAM and both SSDs (each costs more than its slot budget) and keeps the cheaper board for them.
+        // 2650 zł is left. The 2 TB SSD with the better board gains the most but leaves 750 for a 1500 RAM, and no
+        // single change frees enough after it; only the 1 TB SSD leaves the RAM affordable.
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Ram or Category.Ssd)).ToList();
+        catalog.AddRange([
+            ComponentBuilder.New(Category.Ram, "RAM 32GB").Price(1500)
+                .Spec("Type", "DDR5").Spec("Capacity", "32").Spec("Speed", "6000").Spec("Modules", "2"),
+            ComponentBuilder.New(Category.Ssd, "SSD 1TB").Price(1100).Spec("Capacity", "1000").Spec("Interface", "NVMe"),
+            ComponentBuilder.New(Category.Ssd, "SSD 2TB").Price(1800).Spec("Capacity", "2000").Spec("Interface", "NVMe"),
+            ComponentBuilder.New(Category.Motherboard, "Better board").Price(900)
+                .Spec("Socket", "AM5").Spec("RamType", "DDR5").Spec("FormFactor", "ATX").Spec("RamSlots", "4").Spec("MaxRam", "128")
+        ]);
+        var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
+        scores["RAM 32GB"] = 0.3;
+        scores["SSD 2TB"] = 1.0;
+        scores["Better board"] = 1.0;
+        var scorer = new FixedScorer(scores);
+        var problem = Engines.Problem(catalog, 9000m);
+
+        var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
+        var local = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        Assert.Equal(["Ram", "Ssd"], greedy.FailedSlots.Select(f => f.Category).Order());
+        Assert.Equal("MSI B650 Tomahawk", greedy.Build.Motherboard!.Name);
+        Assert.Empty(local.FailedSlots);
+        Assert.Equal("SSD 1TB", local.Build[Category.Ssd]!.Name);
+    }
+
+    [LocalCatalogFact]
+    public void MultiStart_LowBudgetGaming_IsCompleteAndCloseToExact()
+    {
+        // Harness v9: 7 of 8 slots at 3000 zł, a Pentium + GT 1030 at 54–57 % of exact at 3125 and 3250 zł.
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), EvaluationSetup.DefaultCatalog);
+
+        var misses = harness.Grid([3000m, 3125m, 3250m])
+            .Where(r => r is { Purpose: Purpose.Gaming, Solver: "multistart" } && !(r.Complete && r.PctOfOptimal >= 95))
+            .Select(r => $"{r.Budget}: {r.Filled} slots, {r.PctOfOptimal:F2} % of exact, {r.Cpu} + {r.Gpu}")
+            .ToList();
+
+        Assert.True(misses.Count == 0, string.Join("\n", misses));
+    }
+
     [LocalCatalogFact]
     public void LocalSearch_CompletesTheBuild_WhereExactDid()
     {
         // Harness v3 cells where exact filled more slots than greedy+LS.
-        var catalog = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), EvaluationSetup.DefaultCatalog).Catalog;
+        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), EvaluationSetup.DefaultCatalog).Catalog;
         (decimal Budget, Purpose Purpose, int Slots)[] cells =
         [
             (3000m, Purpose.Gaming, 8), (4000m, Purpose.Gaming, 8), (5000m, Purpose.Gaming, 8), (6000m, Purpose.Gaming, 8),
@@ -411,5 +481,76 @@ public class BuildSolverTests
 
         Assert.Equal(problem.Profile.Sequence.Select(c => c.ToString()), solution.FailedSlots.Select(f => f.Category));
         Assert.Equal(100m * (decimal)problem.Profile.Weights[Category.Gpu], solution.AllocatedBudgets[Category.Gpu]);
+    }
+
+    // Only the CPU and GPU score; a pricey PSU sits first in the list so list order cannot pick the cheap one.
+    private static (List<Component> Catalog, FixedScorer Scorer) UnscoredPsuCatalog()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Insert(0, ComponentBuilder.New(Category.Psu, "Pricey PSU 850").Price(900)
+            .Spec("Wattage", "850").Spec("Efficiency", "Gold").Spec("Modular", "Full"));
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "NVIDIA RTX 4080").Price(3100)
+            .Spec("VRAM", "16").Spec("TDP", "250").Spec("Length", "260"));
+        var scores = new Dictionary<string, double>
+        {
+            ["AMD Ryzen 7 7800X3D"] = 0.8, ["NVIDIA RTX 4070"] = 0.5, ["NVIDIA RTX 4080"] = 0.8
+        };
+        return (catalog, new FixedScorer(scores));
+    }
+
+    [Fact]
+    public void Greedy_OnEqualScore_PicksTheCheapestCompatiblePart()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var solution = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation)
+            .Solve(Engines.Problem(catalog, 12000m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+    }
+
+    [Fact]
+    public void Exact_TopK_KeepsTheCheapestPart_WhenScoresTie()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var exact = new ExactBuildSolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring),
+            new BuildObjective(scorer, TestConfig.Objective), scorer, TestConfig.ExactSolver with { TopKPerCategory = 1 });
+
+        var solution = exact.Solve(Engines.Problem(catalog, 12000m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+    }
+
+    [Fact]
+    public void MultiStart_OnEqualObjective_PrefersTheCheaperBuild()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var problem = Engines.Problem(catalog, 12000m);
+        var pricey = problem.Candidates[Category.Psu].Where(p => p.Price > 800).ToList();
+        var dear = Engines.GreedyLocalSearch(scorer).Solve(problem with
+        {
+            Candidates = problem.Candidates.ToDictionary(c => c.Key, c => c.Key == Category.Psu ? pricey : c.Value)
+        });
+        var cheap = Engines.GreedyLocalSearch(scorer).Solve(problem);
+
+        var chosen = new MultiStartSolver(new SequenceSolver(dear, cheap), new BuildObjective(scorer, TestConfig.Objective))
+            .Solve(problem);
+
+        Assert.Same(cheap, chosen);
+    }
+
+    [Fact]
+    public void LocalSearch_FreesMoneyFromAnUnscoredSlot_ForAScoredUpgrade()
+    {
+        var (catalog, scorer) = UnscoredPsuCatalog();
+        var solution = Engines.GreedyLocalSearch(scorer).Solve(Engines.Problem(catalog, 7800m));
+
+        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+        Assert.Equal("NVIDIA RTX 4080", solution.Build.Gpu!.Name);
+    }
+
+    private sealed class SequenceSolver(params BuildSolution[] solutions) : IBuildSolver
+    {
+        private int _i;
+        public BuildSolution Solve(BuildProblem problem) => solutions[_i++ % solutions.Length];
     }
 }

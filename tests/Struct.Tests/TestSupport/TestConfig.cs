@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring;
 
 namespace Struct.Tests.TestSupport;
 
@@ -17,5 +18,6 @@ public static class TestConfig
     public static RecommendationSettings Recommendation => Bind<RecommendationSettings>("Engine:Recommendation");
     public static ObjectiveSettings Objective => Bind<ObjectiveSettings>("Engine:Objective");
     public static ExactSolverSettings ExactSolver => Bind<ExactSolverSettings>("Engine:ExactSolver");
+    public static ScoringSettings Scoring => Bind<ScoringSettings>("Engine:Scoring").Validated();
     public static CompatibilitySettings Compatibility => Bind<CompatibilitySettings>("Engine:Compatibility");
 }

@@ -17,4 +17,16 @@ public record PurposeProfile
 {
     public List<Category> Sequence { get; init; } = new();
     public Dictionary<Category, double> Weights { get; init; } = new();
+    public PartFloorSettings Floors { get; init; } = new();
+}
+
+/// <summary>Minimums for slots the scorer does not rank. 0 or empty means no floor.</summary>
+public record PartFloorSettings
+{
+    public double MinSsdCapacityGb { get; init; }
+    public double MinRamCapacityGb { get; init; }
+    public double MinRamModules { get; init; }
+
+    /// <summary>An 80 PLUS tier name, e.g. "Bronze".</summary>
+    public string MinPsuEfficiency { get; init; } = "";
 }

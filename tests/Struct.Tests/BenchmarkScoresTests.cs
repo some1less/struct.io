@@ -21,31 +21,26 @@ public class BenchmarkScoresTests
     }
 
     [Fact]
-    public void Enrich_WritesPerCategoryNormalizedScore_ForMatchedParts()
+    public void Ratio_IsMarkOverCategoryBest_WhenReferencesAreNotFixed_AndNullForUnmatched()
     {
-        // CPU marks: the strong CPU should normalize to 1.0, the weaker one proportionally.
         var cpuMarks = new Dictionary<string, double>
         {
             ["AMD Ryzen 9 5950X"] = 46000,
             ["Intel Core i5-10400 @ 2.90GHz"] = 12000
         };
         var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 2080 SUPER"] = 18000 };
-        var bench = new BenchmarkScores(cpuMarks, gpuMarks);
+        var bench = new BenchmarkScores(cpuMarks, gpuMarks, cpuMarks);
 
         var strong = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
         var weak = ComponentBuilder.New(Category.Cpu, "Intel Core i5-10400").Build();
         var gpu = ComponentBuilder.New(Category.Gpu, "MSI Gaming X (GeForce RTX 2080 SUPER)").Build();
         var unmatched = ComponentBuilder.New(Category.Cpu, "Some Exotic CPU").Build();
 
-        bench.Enrich(new[] { strong, weak, gpu, unmatched });
-
-        double Score(Component c) =>
-            double.Parse(c.TechnicalSpecs["BenchmarkScore"], System.Globalization.CultureInfo.InvariantCulture);
-
-        Assert.Equal(1.0, Score(strong), 6);                                  // max in category → 1.0
-        Assert.Equal(12000.0 / 46000.0, Score(weak), 6);                      // proportional
-        Assert.Equal(1.0, Score(gpu), 6);                                     // only GPU → max → 1.0
-        Assert.False(unmatched.TechnicalSpecs.ContainsKey("BenchmarkScore"));  // unmatched untouched
+        Assert.Equal(1.0, bench.Ratio(strong, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+        Assert.Equal(12000.0 / 46000.0, bench.Ratio(weak, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+        Assert.Equal(1.0, bench.Ratio(gpu, BenchmarkMetric.Gpu)!.Value, 6);
+        Assert.Null(bench.Ratio(unmatched, BenchmarkMetric.CpuMultiThread));
+        Assert.Equal(["Some Exotic CPU"], bench.Unmatched([strong, weak, gpu, unmatched]));
     }
 
     [Fact]
@@ -56,9 +51,9 @@ public class BenchmarkScoresTests
         var gpu = new Dictionary<string, double> { [BenchmarkScores.References.G3dMark] = 100 };
         var part = ComponentBuilder.New(Category.Cpu, "Future CPU").Build();
 
-        new BenchmarkScores(cpu, gpu, single, fixedReferences: true).Enrich(new[] { part });
+        var bench = new BenchmarkScores(cpu, gpu, single, fixedReferences: true);
 
-        Assert.Equal("1", part.TechnicalSpecs["BenchmarkScore"]);
+        Assert.Equal(1.0, bench.Ratio(part, BenchmarkMetric.CpuMultiThread));
     }
 
     [Fact]
@@ -70,27 +65,25 @@ public class BenchmarkScoresTests
     }
 
     [Fact]
-    public void FromCsvFiles_ReadsThreadMark_AndEnrichWritesSingleThreadScore()
+    public void FromCsvFiles_ReadsThreadMark_AndDividesByTheFixedReferences()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         try
         {
             var cpuCsv = Path.Combine(dir, "cpu.csv");
             var gpuCsv = Path.Combine(dir, "gpu.csv");
-            // The reference parts are in the snapshot but not in the catalog: scores divide by them, not by the catalog best.
+            // The reference parts are in the snapshot but not in the catalog: ratios divide by them, not by the catalog best.
             File.WriteAllText(cpuCsv, "cpuName,cpuMark,threadMark\nAMD Ryzen 9 5950X,46000,3000\nIntel Core i5-10400,12000,4000\n" +
                 "AMD Ryzen Threadripper PRO 9995WX,92000,2500\nIntel Core Ultra 9 285K,60000,5000\n");
             File.WriteAllText(gpuCsv, "gpuName,G3Dmark\nGeForce RTX 5090,40000\n");
             var manyCores = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
             var fastCore = ComponentBuilder.New(Category.Cpu, "Intel Core i5-10400").Build();
 
-            BenchmarkScores.FromCsvFiles(cpuCsv, gpuCsv).Enrich(new[] { manyCores, fastCore });
+            var bench = BenchmarkScores.FromCsvFiles(cpuCsv, gpuCsv);
 
-            double Score(Component c, string spec) =>
-                double.Parse(c.TechnicalSpecs[spec], System.Globalization.CultureInfo.InvariantCulture);
-            Assert.Equal(46000.0 / 92000.0, Score(manyCores, "BenchmarkScore"), 6);
-            Assert.Equal(3000.0 / 5000.0, Score(manyCores, "SingleThreadScore"), 6);
-            Assert.Equal(4000.0 / 5000.0, Score(fastCore, "SingleThreadScore"), 6);
+            Assert.Equal(46000.0 / 92000.0, bench.Ratio(manyCores, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+            Assert.Equal(3000.0 / 5000.0, bench.Ratio(manyCores, BenchmarkMetric.CpuSingleThread)!.Value, 6);
+            Assert.Equal(4000.0 / 5000.0, bench.Ratio(fastCore, BenchmarkMetric.CpuSingleThread)!.Value, 6);
         }
         finally
         {
@@ -99,10 +92,9 @@ public class BenchmarkScoresTests
     }
 
     [Fact]
-    public void Enrich_MatchesCpu_ByContainment_PickingTheSpecificModelInAMarketingName()
+    public void Ratio_MatchesCpu_ByContainment_PickingTheSpecificModelInAMarketingName()
     {
-        // Scraped catalog names carry extra text ("4.2 GHz 8-Core Processor"); the benchmark key is the
-        // bare model. Containment must still pick the SPECIFIC model (7800X3D, not the shorter 7700X).
+        // The SPECIFIC model must win (7800X3D, not the shorter 7700X).
         var cpuMarks = new Dictionary<string, double>
         {
             ["AMD Ryzen 7 7800X3D"] = 35000,
@@ -112,29 +104,55 @@ public class BenchmarkScoresTests
 
         var x3d = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 7 7800X3D 4.2 GHz 8-Core Processor").Build();
         var x = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 7 7700X 4.5 GHz 8-Core Processor").Build();
-        bench.Enrich(new[] { x3d, x });
 
-        double Score(Component c) =>
-            double.Parse(c.TechnicalSpecs["BenchmarkScore"], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(1.0, bench.Ratio(x3d, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+        Assert.Equal(30000.0 / 35000.0, bench.Ratio(x, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+    }
 
-        Assert.Equal(1.0, Score(x3d), 6);                  // 35000 is the category max
-        Assert.Equal(30000.0 / 35000.0, Score(x), 6);      // matched 7700X, not the longer 7800X3D
+    [Theory]
+    [InlineData("AMD Ryzen Threadripper 9960X")]
+    [InlineData("AMD Ryzen 5 5500F")]
+    [InlineData("Intel Pentium G7400")]
+    public void Ratio_MatchesCpu_WhenPassMarkAddsCoreCountOrGold(string catalogName)
+    {
+        var cpuMarks = new Dictionary<string, double>
+        {
+            ["AMD Ryzen Threadripper 9960X 24-Cores"] = 100,
+            ["AMD Ryzen 5 5500F 6-Core"] = 100,
+            ["Intel Pentium Gold G7400"] = 100
+        };
+        var bench = new BenchmarkScores(cpuMarks, new Dictionary<string, double>());
+
+        Assert.Equal(1.0, bench.Ratio(ComponentBuilder.New(Category.Cpu, catalogName).Build(), BenchmarkMetric.CpuMultiThread));
     }
 
     [Fact]
-    public void Enrich_MatchesGpu_ByChipsetSpec_WhenNameHasNoParentheses()
+    public void Ratio_MatchesGpu_ByChipsetSpec_WhenNameHasNoParentheses()
     {
-        // New catalog GPU names are full board-partner strings with no parentheses; the chip lives in
-        // the Chipset spec. Matching must use that spec.
         var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 4070 SUPER"] = 27000 };
         var bench = new BenchmarkScores(new Dictionary<string, double>(), gpuMarks);
 
         var gpu = ComponentBuilder.New(Category.Gpu, "Gigabyte WINDFORCE OC GeForce RTX 4070 SUPER 12 GB")
-            .Spec("Chipset", "GeForce RTX 4070 SUPER").Build();
-        bench.Enrich(new[] { gpu });
+            .Spec("Chipset", "GeForce RTX 4070 SUPER").Spec("VRAM", "12").Build();
 
-        Assert.True(gpu.TechnicalSpecs.ContainsKey("BenchmarkScore"));
-        Assert.Equal(1.0,
-            double.Parse(gpu.TechnicalSpecs["BenchmarkScore"], System.Globalization.CultureInfo.InvariantCulture), 6);
+        Assert.Equal(1.0, bench.Ratio(gpu, BenchmarkMetric.Gpu)!.Value, 6);
+    }
+
+    [Theory]
+    [InlineData("6", 10000.0 / 12000.0)]
+    [InlineData("8", 1.0)]
+    public void Ratio_MatchesGpu_ByVram_WhenPassMarkListsTheChipPerSize(string vram, double expected)
+    {
+        var gpuMarks = new Dictionary<string, double>
+        {
+            ["GeForce RTX 3050 6GB"] = 10000,
+            ["GeForce RTX 3050 8GB"] = 12000
+        };
+        var bench = new BenchmarkScores(new Dictionary<string, double>(), gpuMarks);
+
+        var gpu = ComponentBuilder.New(Category.Gpu, $"Vendor GeForce RTX 3050 {vram}GB")
+            .Spec("Chipset", "GeForce RTX 3050").Spec("VRAM", vram).Build();
+
+        Assert.Equal(expected, bench.Ratio(gpu, BenchmarkMetric.Gpu)!.Value, 6);
     }
 }

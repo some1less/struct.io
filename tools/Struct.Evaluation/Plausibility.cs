@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
+using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
@@ -43,6 +44,7 @@ public static class Plausibility
 
     private static readonly Purpose[] All = Enum.GetValues<Purpose>();
     private static readonly Purpose[] Gaming = [Purpose.Gaming];
+    private static readonly Purpose[] Work = [Purpose.Work];
 
     public static readonly IReadOnlyList<PlausibilityRule> Rules =
     [
@@ -53,20 +55,35 @@ public static class Plausibility
         // Vendors sell 960 and 480 GB drives as 1 TB and 500 GB class.
         new("gaming_ssd_capacity", "Gaming SSD capacity in GB: 1000 from 5000 zl, 500 below", Gaming, MinBudget: 5000,
             Threshold: 1000, FallbackThreshold: 500, Tolerance: 0.95),
-        new("gaming_ram_capacity", "Gaming RAM capacity in GB from 10000 zl", Gaming, MinBudget: 10000, Threshold: 32),
+        new("ram_capacity", "RAM capacity in GB from 10000 zl", All, MinBudget: 10000, Threshold: 32),
         new("gaming_ram_dual_channel", "Gaming RAM module count from 4000 zl", Gaming, MinBudget: 4000, Threshold: 2),
         new("gaming_cpu_gpu_share", "Gaming CPU + GPU price as a share of the build price", Gaming, Threshold: 0.50),
         new("ram_share", "RAM price as a share of the build price", All, Threshold: 0.25),
         new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
             Pattern: @"Ryzen \d \d{4}G"),
-        new("unspent_budget", "Report only: share of the budget left unspent", All, Threshold: 0.10),
+        new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover)", All, Threshold: 0.10),
+        new("work_gpu_cheapest", "Work GPU is not the cheapest GPU among the candidates from 8000 zl", Work, MinBudget: 8000),
+        new("cooler_vs_tdp", "cooler class (air: height mm, water: radiator mm) against the CPU TDP in W; a missing spec skips the rule", All),
     ];
+
+    // Own thresholds, independent of the engine: CPU TDP >= key needs a cooler of class >= value.
+    private static readonly (double Tdp, int MinClass)[] CoolerMinClassByTdp = [(250, 4), (150, 3)];
+
+    /// <summary>Water-cooled: radiator 360 mm and up is class 5, 240 mm and up class 4, else 0. Air: height under 100 mm is class 1, under 150 mm class 2, else 3. Null when the needed spec is missing.</summary>
+    public static int? CoolerClass(Component cooler)
+    {
+        bool water = SpecReader.GetString(cooler.TechnicalSpecs, Spec.WaterCooled)?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+        return water
+            ? Number(cooler, Spec.RadiatorSize) switch { null => null, >= 360 => 5, >= 240 => 4, _ => 0 }
+            : Number(cooler, Spec.Height) switch { null => null, < 100 => 1, < 150 => 2, _ => 3 };
+    }
 
     public static PlausibilityRule RuleNamed(string name) => Rules.Single(r => r.Name == name);
 
     /// <summary>Per-build rules. Missing spec or missing part skips the rule, as in the engines.</summary>
     public static IEnumerable<Finding> Check(BuildContext build, Purpose purpose, decimal budget,
-        ICompatibilityEngine compatibility, IReadOnlyCollection<double> catalogPsuWatts, bool complete = true)
+        ICompatibilityEngine compatibility, IReadOnlyCollection<double> catalogPsuWatts, bool complete = true,
+        BuildProblem? problem = null, IPerformanceScorer? scorer = null)
     {
         Finding Make(PlausibilityRule r, string status, string part, string value, string threshold, string detail = "") =>
             new("", purpose, budget, r.Name, status, part, value, threshold, detail);
@@ -93,7 +110,7 @@ public static class Plausibility
                 yield return Make(ssdRule, Violation, ssd.Name, N(capacity), $">= {N(min)} (x{N(ssdRule.Tolerance)})");
         }
 
-        var ramRule = RuleNamed("gaming_ram_capacity");
+        var ramRule = RuleNamed("ram_capacity");
         if (ramRule.AppliesTo(purpose, budget) && build.Ram is { } ram && Number(ram, Spec.Capacity) is { } ramGb
             && ramGb < ramRule.Threshold)
             yield return Make(ramRule, Violation, ram.Name, N(ramGb), $">= {N(ramRule.Threshold)}");
@@ -129,8 +146,58 @@ public static class Plausibility
         {
             double unspent = (double)((budget - total) / budget);
             if (unspent > unspentRule.Threshold)
-                yield return Make(unspentRule, Report, "", N(unspent), $"<= {N(unspentRule.Threshold)}");
+            {
+                // Without a problem the exemption cannot be proven, so the finding stands.
+                bool exempt = problem != null && scorer != null && !UpgradeFits(build, budget - total, purpose, problem, scorer, compatibility);
+                yield return Make(unspentRule, exempt ? Exempt : Violation, "", N(unspent), $"<= {N(unspentRule.Threshold)}",
+                    exempt ? "no single-slot upgrade fits the leftover" : "");
+            }
         }
+
+        var cheapRule = RuleNamed("work_gpu_cheapest");
+        if (cheapRule.AppliesTo(purpose, budget) && build.Gpu is { } workGpu && problem?.Candidates.GetValueOrDefault(Category.Gpu) is { Count: > 0 } gpus)
+        {
+            decimal cheapest = gpus.Min(g => g.Price);
+            if (workGpu.Price <= cheapest)
+                yield return Make(cheapRule, Violation, workGpu.Name, N((double)workGpu.Price), $"> {N((double)cheapest)}");
+        }
+
+        var coolerRule = RuleNamed("cooler_vs_tdp");
+        if (coolerRule.AppliesTo(purpose, budget) && build.Cooler is { } cooler && build.Cpu is { } coolerCpu
+            && Number(coolerCpu, Spec.Tdp) is { } tdp && CoolerClass(cooler) is { } coolerClass)
+        {
+            int min = CoolerMinClassByTdp.Where(t => tdp >= t.Tdp).Select(t => t.MinClass).FirstOrDefault();
+            if (coolerClass < min)
+                yield return Make(coolerRule, Violation, cooler.Name, N(coolerClass), $">= {N(min)}", $"CPU TDP {N(tdp)} W");
+        }
+    }
+
+    // A better part in one slot (empty slots count as the worst), compatible with the rest, within the price plus the leftover.
+    private static bool UpgradeFits(BuildContext build, decimal leftover, Purpose purpose, BuildProblem problem,
+        IPerformanceScorer scorer, ICompatibilityEngine compatibility)
+    {
+        foreach (var (category, candidates) in problem.Candidates)
+        {
+            var current = build[category];
+            double currentScore = current == null ? -1 : scorer.CalculateScore(current, purpose);
+            decimal limit = (current?.Price ?? 0) + leftover;
+            BuildContext? rest = null;
+            foreach (var candidate in candidates)
+            {
+                if (candidate.Price > limit || scorer.CalculateScore(candidate, purpose) <= currentScore) continue;
+                rest ??= Without(build, category);
+                if (compatibility.CheckCompatibility(rest, candidate).IsCompatible) return true;
+            }
+        }
+        return false;
+    }
+
+    private static BuildContext Without(BuildContext build, Category slot)
+    {
+        var rest = new BuildContext();
+        foreach (var part in build.Components)
+            if (BuildContext.SlotOf(part.Category) != BuildContext.SlotOf(slot)) rest.Assign(part);
+        return rest;
     }
 
     /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order.</summary>

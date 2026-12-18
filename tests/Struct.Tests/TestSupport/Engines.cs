@@ -10,9 +10,9 @@ namespace Struct.Tests.TestSupport;
 /// <summary>The engines wired as in Program.cs, with the shipped appsettings.json.</summary>
 public static class Engines
 {
-    private static readonly PerformanceScorer Scorer = new();
+    private static readonly PerformanceScorer Scorer = new(new TestBenchmarks(), TestConfig.Scoring);
 
-    private static CompatibilityEngine Compat() => new(TestConfig.Compatibility);
+    private static CompatibilityEngine Compat() => new(TestConfig.Compatibility, TestConfig.Scoring);
 
     public static BuildObjective Objective(ObjectiveSettings? settings = null) => new(Scorer, settings ?? TestConfig.Objective);
 
@@ -36,7 +36,7 @@ public static class Engines
         new(Compat(), Objective(objective), Scorer, settings ?? TestConfig.ExactSolver, seed);
 
     public static RecommendationEngine Recommendation(IEnumerable<Component> catalog, RecommendationSettings? settings = null) =>
-        new(new StubComponentRepository(catalog), Compat(), MultiStart(settings), Scorer, settings ?? TestConfig.Recommendation);
+        new(new StubComponentRepository(catalog), Compat(), MultiStart(settings), Scorer, new TestBenchmarks(), settings ?? TestConfig.Recommendation);
 
     /// <summary>Candidates per sequence category with unique ids, as the engine loads them from the repository.</summary>
     public static BuildProblem Problem(IEnumerable<Component> catalog, decimal budget, Purpose purpose = Purpose.Gaming)

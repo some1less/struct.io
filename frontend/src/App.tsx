@@ -337,14 +337,16 @@ function PartRow({ slot, reason }: { slot: SlotRecommendation; reason: Reason | 
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <span className="text-sm font-medium tabular-nums text-fg">{formatPln(part.price)}</span>
-        <span
-          role="img"
-          aria-label={scoreLabel}
-          title={scoreLabel}
-          className="h-1 w-16 overflow-hidden rounded-full bg-surface-2"
-        >
-          <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.round(top.performanceScore * 100)}%` }} />
-        </span>
+        {top.scoreSource !== 'None' && (
+          <span
+            role="img"
+            aria-label={scoreLabel}
+            title={scoreLabel}
+            className="h-1 w-16 overflow-hidden rounded-full bg-surface-2"
+          >
+            <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.round(top.performanceScore * 100)}%` }} />
+          </span>
+        )}
       </div>
       {url ? (
         <a

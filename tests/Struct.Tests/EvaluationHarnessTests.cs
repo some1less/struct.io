@@ -9,7 +9,7 @@ namespace Struct.Tests;
 public class EvaluationHarnessTests
 {
     private static EvaluationHarness Harness(List<Component> catalog) =>
-        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver);
+        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks(), TestConfig.Scoring);
 
     [Fact]
     public void Grid_RunsEverySolverPerPurpose_AgainstTheExactOptimum()
@@ -17,6 +17,7 @@ public class EvaluationHarnessTests
         var rows = Harness(CatalogFactory.UpgradableCatalog()).Grid([9000m]).ToList();
 
         Assert.Equal(12, rows.Count);
+        Assert.All(rows, r => Assert.True(r.CpuScore > 0 && r.GpuScore != null));
         var gaming = rows.Where(r => r.Purpose == Purpose.Gaming).ToDictionary(r => r.Solver);
         Assert.Equal(100, gaming["exact"].PctOfOptimal!.Value, precision: 9);
         Assert.All(gaming.Values, r => Assert.True(r.RefProven));
@@ -55,7 +56,7 @@ public class EvaluationHarnessTests
     public void Grid_ExactPastItsTimeLimit_LeavesTheReferenceUnproven()
     {
         var harness = new EvaluationHarness(CatalogFactory.UpgradableCatalog(), TestConfig.Recommendation,
-            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero });
+            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks(), TestConfig.Scoring);
 
         var rows = harness.Grid([9000m]).ToList();
 
@@ -82,9 +83,9 @@ public class EvaluationHarnessTests
     public void Csv_QuotesNames_AndLabelsTheUnboundedTopK()
     {
         var row = new EvaluationRow(5000m, Purpose.Work, "exact", EvaluationHarness.AllCandidates, 0.5,
-            1.23456, 99.5, 4500m, true, 8, false, 1.5, "Ryzen \"X\", 8C", "", true);
+            1.23456, 99.5, 4500m, true, 8, false, 1.5, "Ryzen \"X\", 8C", "", true, 0.5, null);
 
-        Assert.Equal("5000,Work,exact,all,0.5,1.2346,99.50,4500,90.00,true,8,false,1.50,\"Ryzen \"\"X\"\", 8C\",\"\",true",
+        Assert.Equal("5000,Work,exact,all,0.5,1.2346,99.50,4500,90.00,true,8,false,1.50,\"Ryzen \"\"X\"\", 8C\",\"\",true,0.5000,",
             row.ToCsv());
     }
 
@@ -92,7 +93,7 @@ public class EvaluationHarnessTests
     public void CiFixture_GivesTheLiveSolverAFullBuild_AtTheSmokeAndE2eBudgets()
     {
         // smoke.sh asks for 5000 and 12000 zł per purpose; the e2e test opens Gaming at 9000 zł
-        var harness = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), CiFixture);
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture);
 
         var live = harness.Grid([5000m, 9000m, 12000m]).Where(r => r.Solver == "multistart").ToList();
 
@@ -105,10 +106,9 @@ public class EvaluationHarnessTests
     [Fact]
     public void FromRepo_LoadsTheCiFixture_ThroughTheSeederPipeline()
     {
-        var catalog = EvaluationSetup.FromRepo(BenchmarkValidationTests.RepoRoot(), CiFixture).Catalog;
+        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture).Catalog;
 
         Assert.Equal(Enum.GetValues<Category>().Length, catalog.Select(c => c.Category).Distinct().Count());
-        Assert.Contains(catalog, c => c.TechnicalSpecs.ContainsKey(Spec.BenchmarkScore));
     }
 
     [Fact]
