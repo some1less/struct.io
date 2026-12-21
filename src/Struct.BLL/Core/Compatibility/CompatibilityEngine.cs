@@ -177,7 +177,7 @@ public class CompatibilityEngine : ICompatibilityEngine
         int coolerClass = CoolerClass.Of(build.Cooler, _scoring.Cooler);
         if (tdp <= 0 || coolerClass == 0) return;
 
-        int min = _settings.CoolerMinClassByTdp.Where(t => tdp >= t.Key).OrderByDescending(t => t.Key).Select(t => t.Value).FirstOrDefault();
+        int min = _settings.CoolerMinClassByTdp.Where(t => tdp >= t.Key).DefaultIfEmpty().MaxBy(t => t.Key).Value;
         if (coolerClass < min)
             result.Violations.Add($"Cooler too weak: CPU TDP {tdp} W needs cooler class {min}+, cooler is class {coolerClass}.");
     }

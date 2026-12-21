@@ -47,7 +47,7 @@ public class GreedySolver : IBuildSolver
             var best = problem.Candidates[category]
                 .Where(c => c.Price <= maxPrice)
                 .Where(c => _compatibilityEngine.CheckCompatibility(solution.Build, c).IsCompatible)
-                .OrderByDescending(c => _scorer.CalculateScore(c, problem.Purpose)).ThenBy(c => c.Price).ThenBy(c => c.Id)
+                .RankByScore(_scorer, problem.Purpose)
                 .FirstOrDefault(c => c.Price + Reserve(problem, With(solution.Build, c)) <= problem.Budget - spent);
 
             if (best == null)
@@ -82,7 +82,7 @@ public class GreedySolver : IBuildSolver
 
         var fitting = problem.Candidates[Category.Psu].Where(c => _compatibilityEngine.Fits(build, c, floor)).ToList();
         var pick = fitting.Where(c => c.Price <= current.Price)
-                .OrderByDescending(c => _scorer.CalculateScore(c, problem.Purpose)).ThenBy(c => c.Price).ThenBy(c => c.Id).FirstOrDefault()
+                .RankByScore(_scorer, problem.Purpose).FirstOrDefault()
             ?? fitting.Where(c => build.Components.Sum(x => x.Price) - current.Price + c.Price <= problem.Budget)
                 .OrderBy(c => c.Price).FirstOrDefault();
         if (pick == null) return false;

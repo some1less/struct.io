@@ -1,7 +1,9 @@
 using Struct.BLL.Core;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
+using Struct.Evaluation;
 using Struct.Tests.TestSupport;
 
 namespace Struct.Tests;
@@ -96,6 +98,27 @@ public class PerformanceScorerTests
 
         Assert.Equal(0.3 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(hdd, Purpose.Gaming), precision: 6);
         Assert.Equal(0.7 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(hdd, Purpose.Work), precision: 6);
+    }
+
+    [Fact]
+    public void Storage_SataIII_ScoresAsSata_WhateverTheCaseAndSpaces()
+    {
+        double Score(string iface) => Scorer().CalculateScore(Drive(Category.Ssd, "SSD", iface, "1000"), Purpose.Gaming);
+
+        Assert.Equal(Score("2,5\" SATA"), Score(" sata iii (6 gb/s) "), precision: 6);
+        Assert.True(Score(" sata iii (6 gb/s) ") > Score("mystery bus"));
+    }
+
+    [LocalCatalogFact]
+    public void RealCatalog_EverySsdInterface_HasABandwidth()
+    {
+        var known = TestConfig.Scoring.Storage.InterfaceBandwidthGBps.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), "data/clean_database.json").Catalog;
+
+        var used = catalog.Where(c => c.Category == Category.Ssd)
+            .Select(c => SpecReader.GetString(c.TechnicalSpecs, Spec.Interface)?.Trim()).OfType<string>().Distinct();
+
+        Assert.All(used, i => Assert.Contains(i, known));
     }
 
     [Fact]

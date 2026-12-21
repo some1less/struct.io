@@ -92,7 +92,8 @@ public class PinnedPartsTests
     [Fact]
     public void Exact_WithASeed_AndPins_KeepsThePins()
     {
-        var problem = WithPins(12000m, Named("NVIDIA RTX 4090"));
+        // The pinned CPU is the weaker one, so a seed solved without the pin would score higher and win.
+        var problem = WithPins(12000m, Named("AMD Ryzen 5 budget"));
 
         var solution = Engines.Exact(seed: Engines.MultiStart()).Solve(problem);
 

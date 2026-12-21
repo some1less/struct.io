@@ -59,8 +59,13 @@ describe('searchParts', () => {
   })
 
   it('keeps the best matches under the cap, then groups them by category', () => {
-    const items = [part(1, 'Gpu', 'Zed Gpu Foo'), part(2, 'Cpu', 'Foo Gpu'), part(3, 'Cpu', 'Foo Cpu')]
-    expect(ids('foo gpu', items, 2)).toEqual([2, 1])
+    const items = [
+      part(1, 'Cpu', 'Gpu Zed Foo'),
+      part(2, 'Gpu', 'Foo Gpu A'),
+      part(3, 'Cooler', 'Gpu Bar Foo'),
+      part(4, 'Cpu', 'Foo Gpu B'),
+    ]
+    expect(ids('foo gpu', items, 3)).toEqual([4, 1, 2])
   })
 
   it('matches Polish category words without diacritics', () => {

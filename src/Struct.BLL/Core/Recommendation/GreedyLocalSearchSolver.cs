@@ -5,17 +5,11 @@ using Struct.DAL.Models;
 namespace Struct.BLL.Core.Recommendation;
 
 /// <summary>
-/// Greedy construction, then local search on (filled slots, <see cref="BuildObjective"/>) in two phases.
-/// Completion fills an empty slot, alone or together with a change to one filled slot that frees the money or makes
-/// it fit (repair, e.g. a cheaper GPU so the CPU fits). A fill must leave the cheapest part of every other empty slot
-/// affordable (greedy's reserve) while any fill can; among those, a fill that gains is ranked like an upgrade, per extra
-/// złoty, and one that only fits by giving up objective by the least loss. It runs first because a missing slot
-/// outweighs any score (as in the exact solver) and upgrades would spend what a repair needs.
-/// Improvement then changes one slot at a time: a free move with a gain first, then the most Δobjective per extra
-/// złoty, so leftover money goes where it buys the most, not on one pricey part. A free CPU or GPU also moves together
-/// with every PSU, because a bigger part often fits only with a bigger PSU and a PSU alone gains nothing; a free CPU
-/// also moves together with every cooler, because a hotter CPU needs a stronger cooler in the same move.
-/// When no such move is left, an exchange buys an upgrade the leftover cannot pay with a cheaper part in another slot.
+/// Greedy construction, then local search on (filled slots, <see cref="BuildObjective"/>).
+/// Completion comes first: a missing slot outweighs any score (as in the exact solver), and upgrades would spend what
+/// a repair needs. Improvement then puts leftover money where it buys the most objective per złoty.
+/// Two-part moves exist where one part alone cannot move: a bigger CPU or GPU needs a bigger PSU, a hotter CPU a
+/// stronger cooler, and an upgrade above the leftover needs a cheaper part elsewhere.
 /// </summary>
 public class GreedyLocalSearchSolver : IBuildSolver
 {
@@ -35,20 +29,23 @@ public class GreedyLocalSearchSolver : IBuildSolver
         var solution = _greedy.Solve(problem);
         var build = solution.Build;
 
-        // (filled, objective) rises with every move and no move empties a slot ⇒ each loop terminates
+        // (filled, objective, −cost) rises with every move and no move empties a slot ⇒ each loop terminates
         while (BestMove(problem, build, FillMoves(problem, build), keepReserve: true) is { } fill)
             foreach (var part in fill) build.Assign(part);
         _greedy.RightSizePsu(problem, build);
         // shortcut: at most 3 rounds, since a right-size lowers the objective and could in theory cycle with the upgrades; raise it if a run still ends with unspent money after a right-size.
         for (int round = 0; round < 3; round++)
         {
-            while ((BestMove(problem, build, SingleMoves(problem)) ?? BestMove(problem, build, ExchangeMoves(problem, build))) is { } move)
+            while (NextMove() is { } move)
                 foreach (var part in move) build.Assign(part);
             if (!_greedy.RightSizePsu(problem, build)) break;
         }
 
         solution.FailedSlots.RemoveAll(f => build[Enum.Parse<Category>(f.Category)] != null);
         return solution;
+
+        // An exchange gives up a part, so it runs only when no single move gains.
+        Component[]? NextMove() => BestMove(problem, build, SingleMoves(problem)) ?? BestMove(problem, build, ExchangeMoves(problem, build));
     }
 
     private static IEnumerable<Component[]> SingleMoves(BuildProblem problem)
