@@ -394,14 +394,12 @@ public class BuildSolverTests
     [Fact]
     public void MultiStart_KeepsTheFullestBuild_ThenTheHighestObjective_AndTheEarlierOnATie()
     {
-        // The second run is the answer: the first is worse, the third has a higher objective but one slot fewer,
-        // the last ties with it.
-        var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.AddRange([
-            ComponentBuilder.New(Category.Motherboard, "LGA board").Price(450).Spec("Socket", "LGA1700").Spec("RamType", "DDR4"),
-            ComponentBuilder.New(Category.Motherboard, "AM4 board").Price(400).Spec("Socket", "AM4").Spec("RamType", "DDR4")
-        ]);
-        var problem = Engines.Problem(catalog, 12000m, Purpose.Work);
+        // The third run is the answer. "c" has the highest objective but one slot fewer: it must lose both as the
+        // current best and as a later run. The last run ties with the answer.
+        string[] sockets = ["AM4", "AM5", "LGA1700", "LGA1851"];
+        var boards = sockets.Select(s =>
+            ComponentBuilder.New(Category.Motherboard, s).Spec("Socket", s).Spec("RamType", "DDR5").Build());
+        var problem = Engines.Problem(boards, 12000m, Purpose.Work);
         var scorer = new FixedScorer(new() { ["a"] = 0.1, ["b"] = 0.2, ["c"] = 0.9 });
         BuildSolution Run(string score, bool gpu = true) => new()
         {
@@ -411,13 +409,13 @@ public class BuildSolverTests
                 Gpu = gpu ? ComponentBuilder.New(Category.Gpu, score).Build() : null
             }
         };
-        var runs = new[] { Run("a"), Run("b"), Run("c", gpu: false), Run("b") };
+        var runs = new[] { Run("c", gpu: false), Run("a"), Run("b"), Run("c", gpu: false), Run("b") };
         var inner = new ScriptedSolver(runs);
 
         var chosen = new MultiStartSolver(inner, new BuildObjective(scorer, TestConfig.Objective)).Solve(problem);
 
         Assert.Equal(runs.Length, inner.Calls);
-        Assert.Same(runs[1], chosen);
+        Assert.Same(runs[2], chosen);
     }
 
     private sealed class ScriptedSolver(IReadOnlyList<BuildSolution> runs) : IBuildSolver
