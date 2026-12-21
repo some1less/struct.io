@@ -144,7 +144,7 @@ public class RecommendationEngineTests
         return b;
     }
 
-    private async Task<Component> Pick(Category category, Purpose purpose, params Component[] extra)
+    private static async Task<Component> Pick(Category category, Purpose purpose, params Component[] extra)
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
         catalog.AddRange(extra);

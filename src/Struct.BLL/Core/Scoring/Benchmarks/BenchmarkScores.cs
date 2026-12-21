@@ -10,7 +10,7 @@ namespace Struct.BLL.Core.Scoring.Benchmarks;
 /// Matches catalog components by name (CPU) or by chip and VRAM (GPU) and returns a 0..1 ratio for
 /// <see cref="PerformanceScorer"/>. Unmatched components get null.
 /// </summary>
-public class BenchmarkScores : IBenchmarkProvider
+public partial class BenchmarkScores : IBenchmarkProvider
 {
 
     private readonly Dictionary<string, double> _cpu;
@@ -70,18 +70,30 @@ public class BenchmarkScores : IBenchmarkProvider
         int at = s.IndexOf('@');
         if (at >= 0) s = s[..at];
         s = s.Replace("(r)", " ").Replace("(tm)", " ").Replace("™", " ").Replace("®", " ");
-        s = Regex.Replace(s, "[^a-z0-9]+", " ");
+        s = NonAlphanumeric().Replace(s, " ");
         // PassMark adds "24-Cores" and "Pentium Gold" where shops do not.
-        s = Regex.Replace(s, "\\b\\d+ cores?\\b", " ").Replace("pentium gold", "pentium");
-        return Regex.Replace(s, "\\s+", " ").Trim();
+        s = CoreCount().Replace(s, " ").Replace("pentium gold", "pentium");
+        return Whitespace().Replace(s, " ").Trim();
     }
 
     /// <summary>Returns the text inside the first parentheses (the GPU chip), else the whole name.</summary>
     public static string ExtractGpuChip(string name)
     {
-        var m = Regex.Match(name, "\\(([^)]*)\\)");
+        var m = Parenthesized().Match(name);
         return m.Success ? m.Groups[1].Value : name;
     }
+
+    [GeneratedRegex("[^a-z0-9]+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex NonAlphanumeric();
+
+    [GeneratedRegex("\\b\\d+ cores?\\b", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex CoreCount();
+
+    [GeneratedRegex("\\s+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex Whitespace();
+
+    [GeneratedRegex("\\(([^)]*)\\)", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex Parenthesized();
 
     public double? Ratio(Component component, BenchmarkMetric metric)
     {
