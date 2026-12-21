@@ -100,7 +100,8 @@ public sealed class EvaluationHarness
             foreach (var solverName in Plausibility.Solvers)
             {
                 var solved = cells.Where(c => c.Problem.Purpose == purpose)
-                    .Select(c => (c.Problem, Solution: c.Runs.Single(r => r.Solver == solverName).Solution)).ToList();
+                    .Select(c => (c.Problem, Run: c.Runs.Single(r => r.Solver == solverName)))
+                    .Select(c => (c.Problem, c.Run.Solution, c.Run.Objective)).ToList();
                 checkedBuilds += solved.Count;
                 bool isExact = solverName == "exact";
                 var timedOut = solved.Where(b => b.Solution.TimedOut).Select(b => b.Problem.Budget).ToHashSet();
@@ -109,7 +110,7 @@ public sealed class EvaluationHarness
                     Plausibility.Check(b.Solution.Build, purpose, b.Problem.Budget, _compatibility, psuWatts,
                             b.Solution.FailedSlots.Count == 0, b.Problem, _scorer)
                         .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Problem.Budget)).ToString().ToLowerInvariant() : "" }));
-                var builds = solved.Select(b => (b.Problem.Budget, b.Solution.Build)).ToList();
+                var builds = solved.Select(b => (b.Problem.Budget, b.Solution.Build, b.Objective)).ToList();
                 findings.AddRange(perBuild.Concat(Plausibility.Monotonic(solverName, purpose, builds, _scorer, isExact ? timedOut : null))
                     .Select(f => f with { Solver = solverName }));
             }

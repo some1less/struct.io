@@ -34,7 +34,7 @@ public class PlausibilityTests
     [Fact]
     public void RuleTable_HasUniqueNames_ForEveryRule()
     {
-        Assert.Equal(12, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
+        Assert.Equal(13, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
     }
 
     [Fact]
@@ -58,16 +58,39 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void MonotonicCpu_FlagsAWeakerPartAtAHigherBudget()
+    public void MonotonicCpu_ReportsAWeakerPart_OncePerFall()
     {
         var scorer = new FixedScorer(new() { ["A"] = 0.5, ["B"] = 0.7, ["C"] = 0.6 });
         var cpu = (string n) => Build(ComponentBuilder.New(Category.Cpu, n));
 
-        var findings = Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, cpu("A")), (4000m, cpu("B")), (5000m, cpu("C"))], scorer).ToList();
+        var findings = Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, cpu("A"), 0.1), (4000m, cpu("B"), 0.2), (5000m, cpu("C"), 0.3), (6000m, cpu("C"), 0.3)], scorer).ToList();
 
         var f = Assert.Single(findings);
-        Assert.Equal(("cpu_weaker_at_higher_budget", 5000m, "C"), (f.Rule, f.Budget, f.Part));
+        Assert.Equal(("cpu_weaker_at_higher_budget", Plausibility.Report, 5000m, "C"), (f.Rule, f.Status, f.Budget, f.Part));
         Assert.Contains("budget 4000: B", f.Detail);
+    }
+
+    [Fact]
+    public void WorseBuild_IsAViolation_AgainstTheBestCheaperBuild_NotOnlyTheStepBelow()
+    {
+        (decimal, BuildContext, double)[] builds = [(3000m, Build(), 0.7), (4000m, Build(), 0.6), (5000m, Build(), 0.65), (6000m, Build(), 0.7), (7000m, Build(), 0.8)];
+
+        var findings = Plausibility.Monotonic("multistart", Purpose.Gaming, builds, new FixedScorer(new())).ToList();
+
+        Assert.All(findings, f => Assert.Equal(("worse_build_at_higher_budget", Plausibility.Violation), (f.Rule, f.Status)));
+        Assert.Equal([4000m, 5000m], findings.Select(f => f.Budget));
+    }
+
+    [Fact]
+    public void WorseBuild_CountsFilledSlotsBeforeTheObjective()
+    {
+        var two = Build(Cpu(), Gpu());
+        var one = Build(Cpu());
+        var scorer = new FixedScorer(new() { [two.Cpu!.Name] = 0.5, [two.Gpu!.Name] = 0.5 });
+
+        var f = Assert.Single(Plausibility.Monotonic("multistart", Purpose.Gaming, [(3000m, two, 0.5), (4000m, one, 0.9)], scorer));
+        Assert.Equal(("worse_build_at_higher_budget", 4000m), (f.Rule, f.Budget));
+        Assert.Empty(Plausibility.Monotonic("multistart", Purpose.Gaming, [(3000m, one, 0.9), (4000m, two, 0.5)], scorer));
     }
 
     [Fact]
@@ -76,7 +99,8 @@ public class PlausibilityTests
         var scorer = new FixedScorer(new() { ["A"] = 0.5, ["B"] = 0.7 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
 
-        Assert.Empty(Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, gpu("A")), (4000m, Build()), (5000m, gpu("B"))], scorer));
+        Assert.DoesNotContain(Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, gpu("A"), 0.1), (4000m, Build(), 0.1), (5000m, gpu("B"), 0.2)], scorer),
+            f => f.Rule == "gpu_weaker_at_higher_budget");
     }
 
     [Fact]
@@ -85,7 +109,7 @@ public class PlausibilityTests
         var scorer = new FixedScorer(new() { ["A"] = 0.7, ["B"] = 0.5 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
 
-        var f = Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, [(5000m, gpu("B")), (3000m, gpu("A"))], scorer));
+        var f = Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, [(5000m, gpu("B"), 0.2), (3000m, gpu("A"), 0.1)], scorer));
         Assert.Equal("gpu_weaker_at_higher_budget", f.Rule);
     }
 
@@ -284,7 +308,7 @@ public class PlausibilityTests
     {
         var scorer = new FixedScorer(new() { ["A"] = 0.7, ["B"] = 0.5 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
-        (decimal, BuildContext)[] builds = [(3000m, gpu("A")), (5000m, gpu("B"))];
+        (decimal, BuildContext, double)[] builds = [(3000m, gpu("A"), 0.1), (5000m, gpu("B"), 0.2)];
 
         Assert.Equal("false", Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, builds, scorer, new HashSet<decimal> { 3000m })).RefProven);
         Assert.Equal("true", Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, builds, scorer, new HashSet<decimal>())).RefProven);

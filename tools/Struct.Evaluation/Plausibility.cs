@@ -50,8 +50,9 @@ public static class Plausibility
     [
         new("psu_oversized", "PSU wattage above 2 x the engine's required watts (exempt when no catalog PSU fits in [required, 2 x required])",
             All, Threshold: 2),
-        new("cpu_weaker_at_higher_budget", "one row per budget whose CPU score is below the best CPU score at any lower budget (same solver and purpose)", All),
-        new("gpu_weaker_at_higher_budget", "one row per budget whose GPU score is below the best GPU score at any lower budget (same solver and purpose)", All),
+        new("worse_build_at_higher_budget", "one row per budget whose build ranks below the best build at any lower budget by (filled slots, objective), same solver and purpose: that cheaper build still fits, so the search missed it", All),
+        new("cpu_weaker_at_higher_budget", "report: CPU score below the one a budget step below (same solver and purpose); a fair trade when the whole build gains", All),
+        new("gpu_weaker_at_higher_budget", "report: GPU score below the one a budget step below (same solver and purpose); a fair trade when the whole build gains", All),
         // Vendors sell 960 and 480 GB drives as 1 TB and 500 GB class.
         new("gaming_ssd_capacity", "Gaming SSD capacity in GB: 1000 from 5000 zl, 500 below", Gaming, MinBudget: 5000,
             Threshold: 1000, FallbackThreshold: 500, Tolerance: 0.95),
@@ -204,24 +205,39 @@ public static class Plausibility
         return rest;
     }
 
-    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order.</summary>
+    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order. The whole build must never rank below
+    /// a cheaper one (violation); a weaker CPU or GPU than one step below is only reported, once per fall.</summary>
     public static IEnumerable<Finding> Monotonic(string solver, Purpose purpose,
-        IEnumerable<(decimal Budget, BuildContext Build)> builds, IPerformanceScorer scorer,
+        IEnumerable<(decimal Budget, BuildContext Build, double Objective)> builds, IPerformanceScorer scorer,
         IReadOnlySet<decimal>? unprovenBudgets = null)
     {
+        var ordered = builds.OrderBy(b => b.Budget).ToList();
+        static string N(double v) => v.ToString("F4", CultureInfo.InvariantCulture);
+        string Proven(decimal a, decimal b) =>
+            unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(a) && !unprovenBudgets.Contains(b)).ToString().ToLowerInvariant();
+
+        (int Filled, double Objective, decimal Budget)? best = null;
+        foreach (var (budget, build, objective) in ordered)
+        {
+            // Rounded: the same scores summed in another order differ in the last bits.
+            var rank = (Filled: build.Components.Count(), Objective: Math.Round(objective, 9));
+            if (best is { } b && rank.CompareTo((b.Filled, b.Objective)) < 0)
+                yield return new Finding(solver, purpose, budget, "worse_build_at_higher_budget", Violation, "", N(objective), N(b.Objective),
+                    $"{rank.Filled} slots; best at budget {b.Budget}: {b.Filled} slots", Proven(budget, b.Budget));
+            else best = (rank.Filled, rank.Objective, budget);
+        }
+
         foreach (var (name, category) in new[] { ("cpu_weaker_at_higher_budget", Category.Cpu), ("gpu_weaker_at_higher_budget", Category.Gpu) })
         {
-            (double Score, decimal Budget, string Part)? best = null;
-            foreach (var (budget, build) in builds.OrderBy(b => b.Budget))
+            (double Score, decimal Budget, string Part)? below = null;
+            foreach (var (budget, build, _) in ordered)
             {
                 if (build[category] is not { } part) continue;
                 double score = scorer.CalculateScore(part, purpose);
-                if (best is { } b && score < b.Score)
-                    yield return new Finding(solver, purpose, budget, name, Violation, part.Name,
-                        score.ToString("F4", CultureInfo.InvariantCulture), $"{b.Score.ToString("F4", CultureInfo.InvariantCulture)}",
-                        $"best at budget {b.Budget}: {b.Part}",
-                        unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(budget) && !unprovenBudgets.Contains(b.Budget)).ToString().ToLowerInvariant());
-                if (best is not { } cur || score > cur.Score) best = (score, budget, part.Name);
+                if (below is { } b && score < b.Score)
+                    yield return new Finding(solver, purpose, budget, name, Report, part.Name, N(score), N(b.Score),
+                        $"at budget {b.Budget}: {b.Part}", Proven(budget, b.Budget));
+                below = (score, budget, part.Name);
             }
         }
     }
