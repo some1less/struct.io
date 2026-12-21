@@ -35,6 +35,13 @@ public class CompatibilityEngineTests
         Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("250") }, Aio("360")).IsCompatible);
 
     [Fact]
+    public void Cooling_SmallAio_IsJudged_NotTreatedAsUnknown()
+    {
+        Assert.False(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("250") }, Aio("120")).IsCompatible);
+        Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("150") }, Aio("120")).IsCompatible);
+    }
+
+    [Fact]
     public void Cooling_TheHighestMatchingTdpKeyWins()
     {
         Assert.True(_engine.CheckCompatibility(new BuildContext { Cpu = CpuWithTdp("150") }, AirCooler("152")).IsCompatible);

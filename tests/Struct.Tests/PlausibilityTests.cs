@@ -235,7 +235,7 @@ public class PlausibilityTests
         Assert.Equal(expected, Plausibility.CoolerClass(Air(height)));
 
     [Theory]
-    [InlineData(120, 0)]
+    [InlineData(120, 3)]
     [InlineData(240, 4)]
     [InlineData(280, 4)]
     [InlineData(360, 5)]

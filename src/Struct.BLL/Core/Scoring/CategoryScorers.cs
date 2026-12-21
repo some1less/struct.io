@@ -83,7 +83,7 @@ public sealed class CoolerScorer(ScoringSettings settings) : ICategoryScorer
 {
     public Category Category => Category.Cooler;
 
-    public double Score(Component component, Purpose purpose) => CoolerClass.Of(component, settings.Cooler) / 5.0;
+    public double Score(Component component, Purpose purpose) => (CoolerClass.Of(component, settings.Cooler) ?? 0) / 5.0;
 }
 
 /// <summary>Source: the MaxRam and RamSlots specs. share × max RAM (log-scaled) + (1 − share) × slots (against a full set).</summary>

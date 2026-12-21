@@ -69,12 +69,12 @@ public static class Plausibility
     // Own thresholds, independent of the engine: CPU TDP >= key needs a cooler of class >= value.
     private static readonly (double Tdp, int MinClass)[] CoolerMinClassByTdp = [(250, 4), (150, 3)];
 
-    /// <summary>Water-cooled: radiator 360 mm and up is class 5, 240 mm and up class 4, else 0. Air: height under 100 mm is class 1, under 150 mm class 2, else 3. Null when the needed spec is missing.</summary>
+    /// <summary>Water-cooled: radiator 360 mm and up is class 5, 240 mm and up class 4, else 3. Air: height under 100 mm is class 1, under 150 mm class 2, else 3. Null when the needed spec is missing.</summary>
     public static int? CoolerClass(Component cooler)
     {
         bool water = SpecReader.GetString(cooler.TechnicalSpecs, Spec.WaterCooled)?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
         return water
-            ? Number(cooler, Spec.RadiatorSize) switch { null => null, >= 360 => 5, >= 240 => 4, _ => 0 }
+            ? Number(cooler, Spec.RadiatorSize) switch { null => null, >= 360 => 5, >= 240 => 4, _ => 3 }
             : Number(cooler, Spec.Height) switch { null => null, < 100 => 1, < 150 => 2, _ => 3 };
     }
 

@@ -137,7 +137,7 @@ public class PerformanceScorerTests
     }
 
     [Theory]
-    [InlineData("120", 0)]
+    [InlineData("120", 3)]
     [InlineData("240", 4)]
     [InlineData("280", 4)]
     [InlineData("360", 5)]
@@ -146,11 +146,11 @@ public class PerformanceScorerTests
         Assert.Equal(expectedClass / 5.0, Scorer().CalculateScore(Aio(radiator), Purpose.Work), precision: 6);
 
     [Fact]
-    public void Cooler_MissingSpec_IsClassZero()
+    public void Cooler_MissingSpec_HasNoClass_AndScoresZero()
     {
         var bounds = TestConfig.Scoring.Cooler;
-        Assert.Equal(0, CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c"), bounds));
-        Assert.Equal(0, CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "True"), bounds));
+        Assert.Null(CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c"), bounds));
+        Assert.Null(CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "True"), bounds));
         Assert.Equal(0, Scorer().CalculateScore(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "False"), Purpose.Gaming));
     }
 

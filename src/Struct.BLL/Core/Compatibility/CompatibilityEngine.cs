@@ -174,8 +174,7 @@ public class CompatibilityEngine : ICompatibilityEngine
     {
         if (build.Cpu == null || build.Cooler == null) return;
         double tdp = SpecReader.GetNumber(build.Cpu.TechnicalSpecs, Spec.Tdp, 0);
-        int coolerClass = CoolerClass.Of(build.Cooler, _scoring.Cooler);
-        if (tdp <= 0 || coolerClass == 0) return;
+        if (tdp <= 0 || CoolerClass.Of(build.Cooler, _scoring.Cooler) is not { } coolerClass) return;
 
         int min = _settings.CoolerMinClassByTdp.Where(t => tdp >= t.Key).DefaultIfEmpty().MaxBy(t => t.Key).Value;
         if (coolerClass < min)
