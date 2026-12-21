@@ -109,7 +109,7 @@ public class PerformanceScorerTests
         var used = catalog.Where(c => c.Category == Category.Ssd)
             .Select(c => SpecReader.GetString(c.TechnicalSpecs, Spec.Interface)?.Trim()).OfType<string>().Distinct();
 
-        Assert.Empty(used.Where(i => !known.Contains(i)));
+        Assert.All(used, i => Assert.Contains(i, known));
     }
 
     [Fact]
