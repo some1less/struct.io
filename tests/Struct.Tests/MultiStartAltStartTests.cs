@@ -102,4 +102,27 @@ public class MultiStartAltStartTests
         Assert.Empty(profiles[Purpose.Work].AltStartUncappedSlots);
         Assert.Empty(profiles[Purpose.Office].AltStartUncappedSlots);
     }
+
+    [Fact]
+    public void AltStart_OnATie_KeepsTheEarlierStart()
+    {
+        var problem = Engines.Problem(CatalogFactory.FullCoherentCatalog(), 12000m);
+        var inner = new EmptyBuilds();
+
+        var chosen = new MultiStartSolver(inner, Engines.Objective()).Solve(problem);
+
+        Assert.True(inner.Runs.Count > 1);
+        Assert.Same(inner.Runs[0], chosen);
+    }
+
+    private sealed class EmptyBuilds : IBuildSolver
+    {
+        public List<BuildSolution> Runs { get; } = [];
+
+        public BuildSolution Solve(BuildProblem problem)
+        {
+            Runs.Add(new BuildSolution());
+            return Runs[^1];
+        }
+    }
 }
