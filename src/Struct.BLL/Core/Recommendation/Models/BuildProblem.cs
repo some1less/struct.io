@@ -14,6 +14,9 @@ public record BuildProblem(
 {
     public IReadOnlyList<Component> Pinned { get; init; } = [];
 
+    /// <summary>Slots greedy limits only by the remaining total, not by their slot budget.</summary>
+    public IReadOnlyList<Category> UncappedSlots { get; init; } = [];
+
     public BuildContext StartBuild()
     {
         var build = new BuildContext();
