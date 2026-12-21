@@ -26,11 +26,11 @@ public class PerformanceScorer : IPerformanceScorer
         return _scorers.TryGetValue(component.Category, out var scorer) ? scorer.Score(component, purpose) : 0.0;
     }
 
-    // CPU and GPU scores are PassMark ratios (0 means no match); other scored categories come from specs; the PSU has no score.
+    // CPU and GPU scores are PassMark ratios (0 means no match, and no score); other scored categories come from specs.
     public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) =>
-        component.Category is Category.Cpu or Category.Gpu && CalculateScore(component, purpose) > 0 ? ScoreSource.Benchmark
-        : _scorers.ContainsKey(component.Category) ? ScoreSource.Heuristic
-        : ScoreSource.None;
+        component.Category is Category.Cpu or Category.Gpu
+            ? CalculateScore(component, purpose) > 0 ? ScoreSource.Benchmark : ScoreSource.None
+            : _scorers.ContainsKey(component.Category) ? ScoreSource.Heuristic : ScoreSource.None;
 
     /// <summary>
     /// The score as shown to people: √ lifts mid-tier parts (0.25 shows as 0.50). It is only for display and for the

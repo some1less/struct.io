@@ -274,6 +274,6 @@ public class PerformanceScorerTests
     }
 
     [Fact]
-    public void SourceOf_WithoutPassMarkMatch_IsHeuristic() =>
-        Assert.Equal(ScoreSource.Heuristic, Scorer().SourceOf(Part(Category.Cpu)));
+    public void SourceOf_WithoutPassMarkMatch_IsNone() =>
+        Assert.Equal(ScoreSource.None, Scorer().SourceOf(Part(Category.Cpu)));
 }

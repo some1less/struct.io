@@ -31,6 +31,9 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
     return { status: 'unknown', cpuScore: cpu?.performanceScore ?? null, gpuScore: gpu?.performanceScore ?? null, gap: 0, perfect: false }
   }
 
+  // A pinned part PassMark does not know has no score, so there is no balance to judge.
+  if (cpu.scoreSource === 'None' || gpu.scoreSource === 'None') return null
+
   const cpuScore = cpu.performanceScore
   const gpuScore = gpu.performanceScore
   const gap = Math.abs(cpuScore - gpuScore)
