@@ -187,6 +187,21 @@ public class RecommendationEngineTests
         Assert.Contains(result.FailedSlots, f => f.Category == "Ram");
     }
 
+    [Theory]
+    [InlineData(Category.Ssd, "959", false)]
+    [InlineData(Category.Ssd, "960", true)]
+    [InlineData(Category.Ssd, null, false)]
+    [InlineData(Category.Ram, "15", false)]
+    [InlineData(Category.Ram, "16", true)]
+    [InlineData(Category.Ram, null, false)]
+    public void Floors_CapacityBounds_AreTheSameForEveryPurpose(Category category, string? capacity, bool passes)
+    {
+        var part = ComponentBuilder.New(category, "part").Spec("Modules", "2");
+        if (capacity != null) part.Spec("Capacity", capacity);
+
+        Assert.All(TestConfig.Recommendation.Profiles, p => Assert.Equal(passes, PartFloors.Passes(part.Build(), p.Value.Floors)));
+    }
+
     [Fact]
     public async Task UpgradePass_SpendsLeftoverBudget_ToUpgradeTheGpu()
     {
