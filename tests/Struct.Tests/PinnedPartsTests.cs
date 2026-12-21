@@ -35,7 +35,7 @@ public class PinnedPartsTests
         Assert.True(solution.TotalPrice <= problem.Budget);
         Assert.Empty(solution.FailedSlots);
         Assert.Equal(8, solution.Build.Components.Count());
-        var compat = new CompatibilityEngine(TestConfig.Compatibility);
+        var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
         Assert.All(solution.Build.Components, c => Assert.True(compat.CheckCompatibility(solution.Build, c).IsCompatible));
     }
 

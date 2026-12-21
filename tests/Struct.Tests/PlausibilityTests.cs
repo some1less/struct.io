@@ -1,5 +1,6 @@
 using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
+using Struct.BLL.Core.Recommendation.Models;
 using Struct.DAL.Models;
 using Struct.Evaluation;
 using Struct.Tests.TestSupport;
@@ -8,7 +9,7 @@ namespace Struct.Tests;
 
 public class PlausibilityTests
 {
-    private static readonly CompatibilityEngine Compat = new(TestConfig.Compatibility);
+    private static readonly CompatibilityEngine Compat = new(TestConfig.Compatibility, TestConfig.Scoring);
     // Required power of the default build below: (100 + 200 + 50) * 1.3 = 455 W, so the PSU limit is 910 W.
     private static readonly double[] CatalogPsus = [450, 750, 1000];
 
@@ -33,7 +34,7 @@ public class PlausibilityTests
     [Fact]
     public void RuleTable_HasUniqueNames_ForEveryRule()
     {
-        Assert.Equal(10, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
+        Assert.Equal(12, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
     }
 
     [Fact]
@@ -108,11 +109,14 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void GamingRamCapacity_PassesAt32_FailsAt16()
+    public void RamCapacity_PassesAt32_FailsAt16_ForEveryPurpose()
     {
-        Assert.Empty(Check(Build(Ram(32, 2)), Purpose.Gaming, 10000, "gaming_ram_capacity"));
-        Assert.Single(Check(Build(Ram(16, 2)), Purpose.Gaming, 10000, "gaming_ram_capacity"));
-        Assert.Empty(Check(Build(Ram(16, 2)), Purpose.Gaming, 9999, "gaming_ram_capacity"));
+        foreach (var purpose in Enum.GetValues<Purpose>())
+        {
+            Assert.Empty(Check(Build(Ram(32, 2)), purpose, 10000, "ram_capacity"));
+            Assert.Single(Check(Build(Ram(16, 2)), purpose, 10000, "ram_capacity"));
+            Assert.Empty(Check(Build(Ram(16, 2)), purpose, 9999, "ram_capacity"));
+        }
     }
 
     [Fact]
@@ -148,16 +152,113 @@ public class PlausibilityTests
         Assert.Single(Check(Build(Cpu("AMD Ryzen 5 5600G"), Gpu()), Purpose.Gaming, 9000, "gaming_apu_with_dgpu"));
     }
 
+    private static BuildProblem Problem(Purpose purpose, decimal budget, Category category, params Component[] candidates) =>
+        new(new Dictionary<Category, IReadOnlyList<Component>> { [category] = candidates }, TestConfig.Recommendation.Profiles[purpose], purpose, budget);
+
+    private static List<Finding> CheckWith(BuildContext build, Purpose purpose, decimal budget, string rule, BuildProblem problem, FixedScorer scorer) =>
+        Plausibility.Check(build, purpose, budget, Compat, CatalogPsus, true, problem, scorer).Where(f => f.Rule == rule).ToList();
+
     [Fact]
-    public void UnspentBudget_IsReportOnly_AboveTenPercent()
+    public void UnspentBudget_IsAViolation_AboveTenPercent_WhenNoProblemProvesAnExemption()
     {
         var build = Build(Cpu(price: 1000));
 
         var f = Assert.Single(Check(build, Purpose.Work, 1200, "unspent_budget"));
-        Assert.Equal(Plausibility.Report, f.Status);
+        Assert.Equal(Plausibility.Violation, f.Status);
         Assert.Empty(Check(build, Purpose.Work, 1100, "unspent_budget"));
-        Assert.DoesNotContain(Plausibility.Summary(new SanityResult([f with { Solver = "exact" }], 1)).Split('\n'),
-            l => l.Contains("unspent_budget") && l.Contains("exact") && !l.Contains("violations=0"));
+    }
+
+    [Fact]
+    public void UnspentBudget_IsExempt_WhenNoSingleSlotUpgradeFits_AndAViolationWhenOneDoes()
+    {
+        var scorer = new FixedScorer(new() { ["cur"] = 0.5, ["better"] = 0.9, ["worse"] = 0.2 });
+        var cur = ComponentBuilder.New(Category.Cpu, "cur").Price(1000);
+        Component Cand(string name, decimal price) => ComponentBuilder.New(Category.Cpu, name).Price(price);
+        var build = Build(cur);
+
+        var fits = CheckWith(build, Purpose.Work, 1200, "unspent_budget", Problem(Purpose.Work, 1200, Category.Cpu, cur, Cand("better", 1200), Cand("worse", 900)), scorer);
+        var tooDear = CheckWith(build, Purpose.Work, 1200, "unspent_budget", Problem(Purpose.Work, 1200, Category.Cpu, cur, Cand("better", 1201), Cand("worse", 900)), scorer);
+
+        Assert.Equal(Plausibility.Violation, Assert.Single(fits).Status);
+        Assert.Equal(Plausibility.Exempt, Assert.Single(tooDear).Status);
+    }
+
+    [Fact]
+    public void UnspentBudget_UpgradeMustBeCompatibleWithTheRestOfTheBuild()
+    {
+        var scorer = new FixedScorer(new() { ["cur"] = 0.5, ["am4"] = 0.9 });
+        var cur = ComponentBuilder.New(Category.Cpu, "cur").Price(1000).Spec("Socket", "AM5");
+        var board = ComponentBuilder.New(Category.Motherboard, "board").Price(100).Spec("Socket", "AM5");
+        var am4 = ComponentBuilder.New(Category.Cpu, "am4").Price(1100).Spec("Socket", "AM4");
+
+        var f = CheckWith(Build(cur, board), Purpose.Work, 1400, "unspent_budget", Problem(Purpose.Work, 1400, Category.Cpu, cur, am4), scorer);
+
+        Assert.Equal(Plausibility.Exempt, Assert.Single(f).Status);
+    }
+
+    [Fact]
+    public void UnspentBudget_AnEmptySlotWithAFittingCandidate_IsAnUpgrade()
+    {
+        var scorer = new FixedScorer(new() { ["gpu"] = 0.3 });
+        var gpu = ComponentBuilder.New(Category.Gpu, "gpu").Price(150);
+
+        var f = CheckWith(Build(Cpu(price: 1000)), Purpose.Work, 1200, "unspent_budget", Problem(Purpose.Work, 1200, Category.Gpu, gpu), scorer);
+
+        Assert.Equal(Plausibility.Violation, Assert.Single(f).Status);
+    }
+
+    [Fact]
+    public void WorkGpuCheapest_FlagsTheCheapestCandidate_FromEightThousand_ForWorkOnly()
+    {
+        var scorer = new FixedScorer([]);
+        var cheap = ComponentBuilder.New(Category.Gpu, "cheap").Price(300);
+        var dear = ComponentBuilder.New(Category.Gpu, "dear").Price(900);
+        var problem = Problem(Purpose.Work, 8000, Category.Gpu, cheap, dear);
+
+        Assert.Single(CheckWith(Build(cheap), Purpose.Work, 8000, "work_gpu_cheapest", problem, scorer));
+        Assert.Empty(CheckWith(Build(dear), Purpose.Work, 8000, "work_gpu_cheapest", problem, scorer));
+        Assert.Empty(CheckWith(Build(cheap), Purpose.Work, 7999, "work_gpu_cheapest", problem, scorer));
+        Assert.Empty(CheckWith(Build(cheap), Purpose.Gaming, 8000, "work_gpu_cheapest", problem, scorer));
+        Assert.Empty(Check(Build(cheap), Purpose.Work, 8000, "work_gpu_cheapest"));
+    }
+
+    private static Component Air(int height) => ComponentBuilder.New(Category.Cooler, "air").Spec("WaterCooled", "False").Spec("Height", height.ToString());
+    private static Component Aio(int radiator) => ComponentBuilder.New(Category.Cooler, "aio").Spec("WaterCooled", "True").Spec("RadiatorSize", radiator.ToString());
+    private static Component CpuTdp(int tdp) => ComponentBuilder.New(Category.Cpu, "cpu").Spec("TDP", tdp.ToString());
+
+    [Theory]
+    [InlineData(99, 1)]
+    [InlineData(100, 2)]
+    [InlineData(149, 2)]
+    [InlineData(150, 3)]
+    public void CoolerClass_Air_UsesHeightBounds(int height, int expected) =>
+        Assert.Equal(expected, Plausibility.CoolerClass(Air(height)));
+
+    [Theory]
+    [InlineData(120, 0)]
+    [InlineData(240, 4)]
+    [InlineData(280, 4)]
+    [InlineData(360, 5)]
+    public void CoolerClass_Water_UsesRadiatorBounds(int radiator, int expected) =>
+        Assert.Equal(expected, Plausibility.CoolerClass(Aio(radiator)));
+
+    [Fact]
+    public void CoolerClass_IsNull_WhenTheNeededSpecIsMissing()
+    {
+        Assert.Null(Plausibility.CoolerClass(ComponentBuilder.New(Category.Cooler, "x").Spec("WaterCooled", "False")));
+        Assert.Null(Plausibility.CoolerClass(ComponentBuilder.New(Category.Cooler, "x").Spec("WaterCooled", "True")));
+    }
+
+    [Fact]
+    public void CoolerVsTdp_FlagsAWeakCooler_AndSkipsMissingSpecs()
+    {
+        Assert.Single(Check(Build(CpuTdp(250), Air(136)), Purpose.Gaming, 9000, "cooler_vs_tdp"));
+        Assert.Empty(Check(Build(CpuTdp(250), Aio(360)), Purpose.Gaming, 9000, "cooler_vs_tdp"));
+        Assert.Single(Check(Build(CpuTdp(250), Air(160)), Purpose.Office, 9000, "cooler_vs_tdp"));
+        Assert.Single(Check(Build(CpuTdp(150), Air(99)), Purpose.Work, 9000, "cooler_vs_tdp"));
+        Assert.Empty(Check(Build(CpuTdp(149), Air(99)), Purpose.Work, 9000, "cooler_vs_tdp"));
+        Assert.Empty(Check(Build(CpuTdp(250), ComponentBuilder.New(Category.Cooler, "x")), Purpose.Gaming, 9000, "cooler_vs_tdp"));
+        Assert.Empty(Check(Build(ComponentBuilder.New(Category.Cpu, "cpu"), Air(50)), Purpose.Gaming, 9000, "cooler_vs_tdp"));
     }
 
     [Fact]
@@ -195,13 +296,14 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void Sanity_RunsBothSolversOverTheSanityBudgets()
+    public void Sanity_RunsBothSolversOverTheGivenBudgets()
     {
         var result = new EvaluationHarness(CatalogFactory.FullCoherentCatalog(), TestConfig.Recommendation, TestConfig.Objective,
-            TestConfig.Compatibility, TestConfig.ExactSolver).Sanity([9000m, 12000m]);
+            TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks(), TestConfig.Scoring).Sanity([9000m, 12000m]);
 
         Assert.Equal(2 * 3 * 2, result.BuildsChecked);
-        Assert.Contains(20000m, EvaluationHarness.SanityBudgets);
+        Assert.Equal(177, EvaluationHarness.GridBudgets.Length);
+        Assert.Equal(25000m, EvaluationHarness.GridBudgets[^1]);
         Assert.All(result.Findings, f => Assert.Contains(f.Solver, Plausibility.Solvers));
     }
 }

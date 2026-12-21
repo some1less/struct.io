@@ -5,6 +5,7 @@ using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Specs;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Models;
 
 namespace Struct.Evaluation;
@@ -20,7 +21,8 @@ public sealed class EvaluationHarness
     public static readonly decimal[] Budgets = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
     // Named before any solver ran on them, so the grid has cells no design choice was tuned on.
     public static readonly decimal[] HeldOutBudgets = [3500, 6500, 11000];
-    public static readonly decimal[] SanityBudgets = [.. Budgets.Concat(HeldOutBudgets), 20000, 25000];
+    // 3000…25000 zł in 125 zł steps: 177 budgets × 3 purposes = 531 cells, and every design and held-out budget is one of them.
+    public static readonly decimal[] GridBudgets = Enumerable.Range(0, 177).Select(k => 3000m + 125 * k).ToArray();
     public static readonly int[] TopKs = [10, 20, 40, AllCandidates];
     public static readonly double[] Lambdas = [0, 0.25, 0.5, 1.0];
 
@@ -29,27 +31,30 @@ public sealed class EvaluationHarness
     private readonly ExactSolverSettings _exact;
     private readonly CompatibilityEngine _compatibility;
     // One cache for the objective and every solver, so all of them see identical scores.
-    private readonly CachingScorer _scorer = new(new PerformanceScorer());
+    private readonly CachingScorer _scorer;
 
     public EvaluationHarness(IReadOnlyList<Component> catalog, RecommendationSettings recommendation,
-        ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact)
+        ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact,
+        IBenchmarkProvider benchmarks, ScoringSettings scoring)
     {
-        Catalog = catalog;
+        _scorer = new(new PerformanceScorer(benchmarks, scoring));
+        var unmatched = benchmarks.Unmatched(catalog).ToHashSet();
+        Catalog = catalog.Where(c => !unmatched.Contains(c.Name)).ToList();
         _recommendation = recommendation;
         _objective = objective;
         _exact = exact;
-        _compatibility = new CompatibilityEngine(compatibility);
+        _compatibility = new CompatibilityEngine(compatibility, scoring);
     }
 
     public IReadOnlyList<Component> Catalog { get; }
 
     public IEnumerable<EvaluationRow> Grid(IEnumerable<decimal> budgets) =>
-        Scenarios(budgets).SelectMany(s => CompareSolvers(s.Budget, s.Purpose, _objective));
+        Scenarios(budgets).SelectMany(s => CompareSolvers(s.Budget, s.Purpose, _objective).Rows);
 
     public IEnumerable<EvaluationRow> LambdaSweep(IEnumerable<decimal> budgets) =>
         from s in Scenarios(budgets)
         from lambda in Lambdas
-        from row in CompareSolvers(s.Budget, s.Purpose, _objective with { BottleneckWeight = lambda })
+        from row in CompareSolvers(s.Budget, s.Purpose, _objective with { BottleneckWeight = lambda }).Rows
         select row;
 
     public IEnumerable<EvaluationRow> TopKSweep(IEnumerable<decimal> budgets)
@@ -69,11 +74,12 @@ public sealed class EvaluationHarness
     {
         WarmUp();
         Directory.CreateDirectory(outputDir);
-        var grid = Grid(Budgets.Concat(HeldOutBudgets).Order()).ToList();
+        var cells = Scenarios(GridBudgets).Select(s => CompareSolvers(s.Budget, s.Purpose, _objective)).ToList();
+        var grid = cells.SelectMany(c => c.Rows).ToList();
         Write(Path.Combine(outputDir, "grid.csv"), grid);
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
-        var sanity = Sanity(SanityBudgets);
+        var sanity = Sanity(cells);
         var sanityPath = Path.Combine(outputDir, "sanity.csv");
         File.WriteAllLines(sanityPath, sanity.Findings.Select(f => f.ToCsv()).Prepend(Finding.Header));
         Console.WriteLine($"wrote {sanityPath}");
@@ -81,34 +87,32 @@ public sealed class EvaluationHarness
         return (grid, sanity);
     }
 
-    public SanityResult Sanity(IEnumerable<decimal> budgets)
+    public SanityResult Sanity(IEnumerable<decimal> budgets) =>
+        Sanity(Scenarios(budgets).Select(s => CompareSolvers(s.Budget, s.Purpose, _objective)).ToList());
+
+    private SanityResult Sanity(IReadOnlyList<Cell> cells)
     {
-        var objective = new BuildObjective(_scorer, _objective);
         var psuWatts = Catalog.Where(c => c.Category == Category.Psu)
             .Select(c => SpecReader.GetNumber(c.TechnicalSpecs, Spec.Wattage, 0)).Where(w => w > 0).ToList();
-        var budgetList = budgets.Order().ToList();
         var findings = new List<Finding>();
         int checkedBuilds = 0, unproven = 0;
         foreach (var purpose in Enum.GetValues<Purpose>())
-        {
-            var solvers = Solvers(objective, AllCandidates);
-            var live = solvers.OfType<MultiStartSolver>().Single();
-            var exact = solvers.OfType<ExactBuildSolver>().Single();
-            foreach (var (label, solver) in new[] { (Plausibility.Solvers[0], (IBuildSolver)live), (Plausibility.Solvers[1], exact) })
+            foreach (var (label, solverName) in new[] { (Plausibility.Solvers[0], "multistart"), (Plausibility.Solvers[1], "exact") })
             {
-                var solved = budgetList.Select(b => (Budget: b, Solution: solver.Solve(Problem(b, purpose)))).ToList();
+                var solved = cells.Where(c => c.Problem.Purpose == purpose)
+                    .Select(c => (c.Problem, Solution: c.Runs.Single(r => r.Solver == solverName).Solution)).ToList();
                 checkedBuilds += solved.Count;
-                bool isExact = solver is ExactBuildSolver;
-                var timedOut = solved.Where(b => b.Solution.TimedOut).Select(b => b.Budget).ToHashSet();
+                bool isExact = solverName == "exact";
+                var timedOut = solved.Where(b => b.Solution.TimedOut).Select(b => b.Problem.Budget).ToHashSet();
                 if (isExact) unproven += timedOut.Count;
                 var perBuild = solved.SelectMany(b =>
-                    Plausibility.Check(b.Solution.Build, purpose, b.Budget, _compatibility, psuWatts, b.Solution.FailedSlots.Count == 0)
-                        .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Budget)).ToString().ToLowerInvariant() : "" }));
-                var builds = solved.Select(b => (b.Budget, b.Solution.Build)).ToList();
+                    Plausibility.Check(b.Solution.Build, purpose, b.Problem.Budget, _compatibility, psuWatts,
+                            b.Solution.FailedSlots.Count == 0, b.Problem, _scorer)
+                        .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Problem.Budget)).ToString().ToLowerInvariant() : "" }));
+                var builds = solved.Select(b => (b.Problem.Budget, b.Solution.Build)).ToList();
                 findings.AddRange(perBuild.Concat(Plausibility.Monotonic(label, purpose, builds, _scorer, isExact ? timedOut : null))
                     .Select(f => f with { Solver = label }));
             }
-        }
         return new SanityResult(findings.OrderBy(f => f.Solver).ThenBy(f => f.Purpose).ThenBy(f => f.Budget).ToList(), checkedBuilds, unproven);
     }
 
@@ -129,14 +133,14 @@ public sealed class EvaluationHarness
     private static IEnumerable<(decimal Budget, Purpose Purpose)> Scenarios(IEnumerable<decimal> budgets) =>
         from budget in budgets from purpose in Enum.GetValues<Purpose>() select (budget, purpose);
 
-    private IEnumerable<EvaluationRow> CompareSolvers(decimal budget, Purpose purpose, ObjectiveSettings settings)
+    private Cell CompareSolvers(decimal budget, Purpose purpose, ObjectiveSettings settings)
     {
         var objective = new BuildObjective(_scorer, settings);
         var problem = Problem(budget, purpose);
         var runs = Solvers(objective, AllCandidates)
             .Select(s => Measure(s is ExactBuildSolver ? AllCandidates : null, s, problem, objective))
             .ToList();
-        return Rows(runs, problem, settings.BottleneckWeight);
+        return new Cell(problem, runs, Rows(runs, problem, settings.BottleneckWeight).ToList());
     }
 
     private IBuildSolver[] Solvers(BuildObjective objective, int topK)
@@ -155,7 +159,7 @@ public sealed class EvaluationHarness
     {
         var profile = _recommendation.Profiles[purpose];
         var candidates = profile.Sequence.ToDictionary(c => c,
-            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c).ToList());
+            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.Passes(p, profile.Floors)).ToList());
         return new BuildProblem(candidates, profile, purpose, budget);
     }
 
@@ -179,7 +183,7 @@ public sealed class EvaluationHarness
         return new Run(name, topK, solution, objective.Evaluate(solution.Build, problem.Profile.Weights, problem.Purpose), ms);
     }
 
-    private static IEnumerable<EvaluationRow> Rows(List<Run> runs, BuildProblem problem, double lambda)
+    private IEnumerable<EvaluationRow> Rows(List<Run> runs, BuildProblem problem, double lambda)
     {
         var best = runs.MaxBy(r => (r.Filled, r.Objective))!;
         // Seeded exact is never below another solver, so a full search that finished proves the best build optimal.
@@ -188,8 +192,12 @@ public sealed class EvaluationHarness
             problem.Budget, problem.Purpose, run.Solver, run.TopK, lambda, run.Objective,
             run.Slots.SetEquals(best.Slots) && best.Objective > 0 ? run.Objective / best.Objective * 100 : null,
             run.Solution.TotalPrice, run.Solution.FailedSlots.Count == 0, run.Filled, run.Solution.TimedOut, run.Ms,
-            run.Solution.Build.Cpu?.Name ?? "", run.Solution.Build.Gpu?.Name ?? "", proven));
+            run.Solution.Build.Cpu?.Name ?? "", run.Solution.Build.Gpu?.Name ?? "", proven,
+            run.Solution.Build.Cpu is { } cpu ? _scorer.CalculateScore(cpu, problem.Purpose) : null,
+            run.Solution.Build.Gpu is { } gpu ? _scorer.CalculateScore(gpu, problem.Purpose) : null));
     }
+
+    private sealed record Cell(BuildProblem Problem, List<Run> Runs, List<EvaluationRow> Rows);
 
     private sealed record Run(string Solver, int? TopK, BuildSolution Solution, double Objective, double Ms)
     {

@@ -55,6 +55,20 @@ public class EngineSettingsTests
         Assert.Throws<InvalidOperationException>(() => (TestConfig.Compatibility with { PsuMaxRatio = ratio }).Validated());
 
     [Fact]
+    public void Compatibility_CoolerTable_BindsIntKeysFromJson_UnderStrictBinding() =>
+        Assert.Equal(new Dictionary<int, int> { [150] = 3, [250] = 4 }, TestConfig.Compatibility.CoolerMinClassByTdp);
+
+    [Fact]
+    public void Compatibility_RejectsAMissingOrInvalidCoolerTable()
+    {
+        var shipped = TestConfig.Compatibility;
+        Assert.Throws<InvalidOperationException>(() => (shipped with { CoolerMinClassByTdp = new() }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { CoolerMinClassByTdp = new() { [0] = 3 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { CoolerMinClassByTdp = new() { [150] = 0 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { CoolerMinClassByTdp = new() { [150] = 6 } }).Validated());
+    }
+
+    [Fact]
     public void SlotBudgetTolerance_ComesFromSettings()
     {
         // Greedy alone: local search fills what the slot caps leave empty.

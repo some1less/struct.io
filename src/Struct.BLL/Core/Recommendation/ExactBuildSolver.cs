@@ -53,14 +53,14 @@ public class ExactBuildSolver : IBuildSolver
         {
             var scored = (candidatesByCategory.TryGetValue(categories[i], out var raw) ? raw : Array.Empty<Component>())
                 .Select(c => (Part: c, Score: _scorer.CalculateScore(c, purpose)))
-                .OrderByDescending(p => p.Score)
+                .OrderByDescending(p => p.Score).ThenBy(p => p.Part.Price).ThenBy(p => p.Part.Id)
                 .ToList();
             var pool = scored.Take(_settings.TopKPerCategory).ToList();
             // PSU score rewards watts, so top-K alone can hold only oversized PSUs: keep every wattage level reachable, by score and by price.
             if (categories[i] == Category.Psu)
                 pool = pool.Concat(scored.GroupBy(p => SpecReader.GetNumber(p.Part.TechnicalSpecs, Spec.Wattage, 0))
                     .SelectMany(g => new[] { g.First(), g.MinBy(p => p.Part.Price) }))
-                    .Distinct().OrderByDescending(p => p.Score).ToList();
+                    .Distinct().OrderByDescending(p => p.Score).ThenBy(p => p.Part.Price).ThenBy(p => p.Part.Id).ToList();
             pools[i] = pool;
             minPrice[i] = pools[i].Count > 0 ? pools[i].Min(p => p.Part.Price) : 0m;
         }

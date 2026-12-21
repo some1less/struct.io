@@ -6,6 +6,7 @@ using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Services.Implementations;
 using Struct.BLL.Services.Interfaces;
 using Struct.DAL.Context;
@@ -59,8 +60,14 @@ builder.Services.AddSingleton(Bind<RecommendationSettings>("Engine:Recommendatio
 builder.Services.AddSingleton(Bind<ObjectiveSettings>("Engine:Objective"));
 builder.Services.AddSingleton(Bind<CompatibilitySettings>("Engine:Compatibility").Validated());
 builder.Services.AddSingleton(Bind<ExactSolverSettings>("Engine:ExactSolver").Validated());
+builder.Services.AddSingleton(Bind<ScoringSettings>("Engine:Scoring").Validated());
 builder.Services.AddScoped<ICompatibilityEngine, CompatibilityEngine>();
-builder.Services.AddScoped<IPerformanceScorer>(_ => new CachingScorer(new PerformanceScorer()));
+builder.Services.AddSingleton<IBenchmarkProvider>(_ =>
+{
+    var dir = Path.Combine(builder.Environment.ContentRootPath, "Extensions", "Seeding", "benchmarks");
+    return BenchmarkScores.FromCsvFiles(Path.Combine(dir, "CPU_benchmark_v4.csv"), Path.Combine(dir, "GPU_benchmarks_v7.csv"));
+});
+builder.Services.AddScoped<IPerformanceScorer>(sp => new CachingScorer(new PerformanceScorer(sp.GetRequiredService<IBenchmarkProvider>(), sp.GetRequiredService<ScoringSettings>())));
 builder.Services.AddScoped<BuildObjective>();
 builder.Services.AddScoped<GreedySolver>();
 builder.Services.AddScoped<GreedyLocalSearchSolver>();
@@ -99,12 +106,8 @@ using (var scope = app.Services.CreateScope())
     string pathToCleanDb = Path.Combine(app.Environment.ContentRootPath,
         app.Configuration["Seeding:CatalogPath"] ?? throw new InvalidOperationException("Missing config 'Seeding:CatalogPath'."));
 
-    string benchmarksDir = Path.Combine(app.Environment.ContentRootPath, "Extensions", "Seeding", "benchmarks");
-    var benchmarks = Struct.BLL.Core.Scoring.Benchmarks.BenchmarkScores.FromCsvFiles(
-        Path.Combine(benchmarksDir, "CPU_benchmark_v4.csv"),
-        Path.Combine(benchmarksDir, "GPU_benchmarks_v7.csv"));
-
-    await services.GetRequiredService<DatabaseSeeder>().SeedFromDirectoryAsync(pathToCleanDb, benchmarks);
+    await services.GetRequiredService<DatabaseSeeder>()
+        .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>());
 }
 
 if (app.Environment.IsDevelopment())

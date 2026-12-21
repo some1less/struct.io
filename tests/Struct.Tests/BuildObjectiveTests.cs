@@ -2,6 +2,7 @@ using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring;
 using Struct.DAL.Models;
 using Struct.Tests.TestSupport;
 
@@ -64,5 +65,22 @@ public class BuildObjectiveTests
 
         // Only CPU present: 0.5·0.9 = 0.45, no penalty (GPU missing)
         Assert.Equal(0.45, objective.Evaluate(build, EqualWeights, Purpose.Gaming), precision: 6);
+    }
+
+    [Fact]
+    public void Gaming_FourCoreHighSingleThreadCpuWithTopGpu_PaysABottleneckPenalty()
+    {
+        var scorer = new PerformanceScorer(new TestBenchmarks(), TestConfig.Scoring);
+        var build = new BuildContext
+        {
+            Cpu = ComponentBuilder.New(Category.Cpu, "CPU").Spec("BoostClock", "5.4").Spec("Cores", "4").Build(),
+            Gpu = ComponentBuilder.New(Category.Gpu, "GPU").Spec("VRAM", "24").Build()
+        };
+        var objective = new BuildObjective(scorer, TestConfig.Objective);
+
+        double weighted = EqualWeights.Sum(w => w.Value * scorer.CalculateScore(build[w.Key]!, Purpose.Gaming));
+
+        // CPU 0.9 × 4/6 = 0.6 vs GPU 1.0: shown gap 1 − √0.6 ≈ 0.225 > 0.15
+        Assert.True(objective.Evaluate(build, EqualWeights, Purpose.Gaming) < weighted - 1e-6);
     }
 }

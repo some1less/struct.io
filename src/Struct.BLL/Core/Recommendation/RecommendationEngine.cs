@@ -2,6 +2,7 @@ using Mapster;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.DTOs;
 using Struct.DAL.Models;
 using Struct.DAL.Repositories.Interfaces;
@@ -15,15 +16,17 @@ public class RecommendationEngine : IRecommendationEngine
     private readonly ICompatibilityEngine _compatibility;
     private readonly IBuildSolver _solver;
     private readonly IPerformanceScorer _scorer;
+    private readonly IBenchmarkProvider _benchmarks;
     private readonly RecommendationSettings _settings;
 
     public RecommendationEngine(IComponentRepository repository, ICompatibilityEngine compatibility, IBuildSolver solver, IPerformanceScorer scorer,
-        RecommendationSettings settings)
+        IBenchmarkProvider benchmarks, RecommendationSettings settings)
     {
         _repository = repository;
         _compatibility = compatibility;
         _solver = solver;
         _scorer = scorer;
+        _benchmarks = benchmarks;
         _settings = settings;
     }
 
@@ -34,7 +37,12 @@ public class RecommendationEngine : IRecommendationEngine
 
         var candidates = new Dictionary<Category, IReadOnlyList<Component>>();
         foreach (var category in profile.Sequence)
-            candidates[category] = (await _repository.GetByCategoryAsync(category, 1, 5000)).ToList();
+        {
+            var parts = (await _repository.GetByCategoryAsync(category, 1, 5000)).ToList();
+            // A CPU or GPU PassMark does not know has no score, so it is never recommended.
+            var unmatched = _benchmarks.Unmatched(parts).ToHashSet();
+            candidates[category] = parts.Where(p => !unmatched.Contains(p.Name) && PartFloors.Passes(p, profile.Floors)).ToList();
+        }
 
         var pinned = await LoadPinnedAsync(request);
         var solution = _solver.Solve(new BuildProblem(candidates, profile, purpose, request.Budget) { Pinned = pinned });
