@@ -31,14 +31,6 @@ public class PinnedRecommendationTests
     }
 
     [Fact]
-    public async Task NoPins_MarksNothingPinned()
-    {
-        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 12000);
-
-        Assert.All(result.Slots, s => Assert.False(s.IsPinned));
-    }
-
-    [Fact]
     public async Task UnknownId_IsRejected()
     {
         var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>

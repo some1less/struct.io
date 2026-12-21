@@ -197,20 +197,24 @@ public class RecommendationEngineTests
     [Fact]
     public async Task UpgradePass_NeverExceedsBudget_NorBreaksCompatibility()
     {
+        // Both extra GPUs outscore the 4060: one is over the budget, the other needs more than the 1000 W PSU.
+        var catalog = CatalogFactory.UpgradableCatalog().Where(c => c.Name != "NVIDIA RTX 4090").ToList();
+        catalog.AddRange([
+            Gpu("GPU over budget", 20000, "24"),
+            ComponentBuilder.New(Category.Gpu, "GPU over the PSU").Price(1300).Spec("TDP", "1500").Spec("Length", "240").Spec("VRAM", "24")
+        ]);
         var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
-        var engine = EngineFor(CatalogFactory.UpgradableCatalog());
 
-        var result = await engine.GenerateRecommendationAsync(new RecommendationRequest { Budget = 9000, Purpose = Purpose.Gaming });
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 9000, Purpose = Purpose.Gaming });
 
+        Assert.True(result.IsSuccess, result.Message);
         Assert.True(result.ActualTotalPrice <= 9000m);
-        // Re-validate every chosen component against the others in the final build.
         var ctx = new BuildContext();
         foreach (var slot in result.Slots)
         {
-            var comp = CatalogFactory.UpgradableCatalog()
-                .First(c => c.Name == slot.Recommendations.First().Component.Name);
-            Assert.True(compat.CheckCompatibility(ctx, comp).IsCompatible, $"{slot.Category} incompatible");
-            ctx.Assign(comp);
+            var part = catalog.First(c => c.Name == slot.Recommendations.First().Component.Name);
+            Assert.True(compat.CheckCompatibility(ctx, part).IsCompatible, $"{slot.Category} incompatible");
+            ctx.Assign(part);
         }
     }
 

@@ -61,7 +61,7 @@ public static class Plausibility
         new("ram_share", "RAM price as a share of the build price", All, Threshold: 0.25),
         new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
             Pattern: @"Ryzen \d \d{4}G"),
-        new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover)", All, Threshold: 0.10),
+        new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover; an upgrade is a higher part score, even when the objective would not take it)", All, Threshold: 0.10),
         new("work_gpu_cheapest", "Work GPU is not the cheapest GPU among the candidates from 8000 zl", Work, MinBudget: 8000),
         new("cooler_vs_tdp", "cooler class (air: height mm, water: radiator mm) against the CPU TDP in W; a missing spec skips the rule", All),
     ];

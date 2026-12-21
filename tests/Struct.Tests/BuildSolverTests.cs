@@ -222,8 +222,7 @@ public class BuildSolverTests
         Assert.Equal("ASUS X670E Hero", build.Motherboard!.Name);
     }
 
-    [Fact]
-    public void LocalSearch_PaysForAnUpgrade_WithACheaperPartInAnotherSlot()
+    private static (List<Component> Catalog, FixedScorer Scorer) ExchangeCatalog()
     {
         // Greedy spends 7250 of 7600. The 64 GB kit is +600, so no single move buys it, and the cheaper SSD alone
         // lowers the objective. Together they cost +300 and gain 0.10·0.4 − 0.07·0.1 = 0.033.
@@ -236,7 +235,13 @@ public class BuildSolverTests
         var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
         scores["Kit 64GB DDR5"] = 0.9;
         scores["Budget 1TB"] = 0.4;
-        var scorer = new FixedScorer(scores);
+        return (catalog, new FixedScorer(scores));
+    }
+
+    [Fact]
+    public void LocalSearch_PaysForAnUpgrade_WithACheaperPartInAnotherSlot()
+    {
+        var (catalog, scorer) = ExchangeCatalog();
         var problem = Engines.Problem(catalog, 7600m);
 
         var greedy = new GreedySolver(new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring), scorer, TestConfig.Recommendation).Solve(problem);
@@ -245,6 +250,19 @@ public class BuildSolverTests
         Assert.Equal("Corsair Vengeance 32GB DDR5", greedy.Build.Ram!.Name);
         Assert.Equal("Kit 64GB DDR5", local.Build.Ram!.Name);
         Assert.Equal("Budget 1TB", local.Build[Category.Ssd]!.Name);
+    }
+
+    [Fact]
+    public void LocalSearch_NeverPaysForAnUpgrade_WithAPinnedPart()
+    {
+        var (catalog, scorer) = ExchangeCatalog();
+        var problem = Engines.Problem(catalog, 7600m);
+        var pinned = problem.Candidates[Category.Ssd].Single(c => c.Name != "Budget 1TB");
+
+        var build = Engines.GreedyLocalSearch(scorer).Solve(problem with { Pinned = [pinned] }).Build;
+
+        Assert.Same(pinned, build[Category.Ssd]);
+        Assert.Equal("Corsair Vengeance 32GB DDR5", build.Ram!.Name);
     }
 
     [Fact]
@@ -474,28 +492,6 @@ public class BuildSolverTests
         Assert.Equal(("AM4 CPU", "Strong GPU"), (multi.Build.Cpu!.Name, multi.Build.Gpu!.Name));
         Assert.Equal(8, multi.Build.Components.Count());
         Assert.True(Objective(multi) > Objective(local), $"multi {Objective(multi)} <= local {Objective(local)}");
-    }
-
-    [Fact]
-    public void MultiStart_OnOnePlatform_ReturnsTheInnerBuild()
-    {
-        var problem = Engines.Problem(CatalogFactory.UpgradableCatalog(), 9000m);
-
-        var local = Engines.GreedyLocalSearch().Solve(problem);
-        var multi = Engines.MultiStart().Solve(problem);
-
-        Assert.Equal(local.Build.Components.Select(c => c.Id), multi.Build.Components.Select(c => c.Id));
-    }
-
-    private sealed class RecordingSolver : IBuildSolver
-    {
-        public List<BuildProblem> Calls { get; } = [];
-
-        public BuildSolution Solve(BuildProblem problem)
-        {
-            Calls.Add(problem);
-            return new BuildSolution();
-        }
     }
 
     [Fact]

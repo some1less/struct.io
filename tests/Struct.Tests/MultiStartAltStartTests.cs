@@ -48,8 +48,6 @@ public class MultiStartAltStartTests
             .Spec("TDP", tdp.ToString()).Spec("Length", "240");
     }
 
-    private static MultiStartSolver MultiStart(FixedScorer scorer) => Engines.MultiStart(scorer);
-
     [Fact]
     public void AltStart_BeatsTheDefaultStarts_WhenItsGpuCapIsWider()
     {
@@ -57,8 +55,8 @@ public class MultiStartAltStartTests
         var objective = new BuildObjective(scorer, TestConfig.Objective);
         var alt = WithProfile(problem, p => p with { AltStartSlotTolerances = new() { [Category.Gpu] = 1.5m } });
 
-        var today = MultiStart(scorer).Solve(problem);
-        var withAlt = MultiStart(scorer).Solve(alt);
+        var today = Engines.MultiStart(scorer).Solve(problem);
+        var withAlt = Engines.MultiStart(scorer).Solve(alt);
 
         Assert.Equal("GPU weak", today.Build.Gpu!.Name);
         Assert.Equal("GPU strong", withAlt.Build.Gpu!.Name);
@@ -80,7 +78,7 @@ public class MultiStartAltStartTests
         var problem = Engines.Problem(catalog, 12000m);
         var alt = new Dictionary<Category, decimal> { [Category.Gpu] = 3.0m };
         problem = problem with { Profile = problem.Profile with { SlotTolerances = new(), AltStartSlotTolerances = alt } };
-        var recorder = new Recorder();
+        var recorder = new RecordingSolver();
 
         new MultiStartSolver(recorder, Engines.Objective()).Solve(problem);
 
@@ -88,17 +86,6 @@ public class MultiStartAltStartTests
         Assert.Equal(1 + platforms + 1 + platforms, recorder.Calls.Count);
         Assert.All(recorder.Calls.Take(1 + platforms), p => Assert.Empty(p.Profile.SlotTolerances));
         Assert.All(recorder.Calls.Skip(1 + platforms), p => Assert.Equal(alt, p.Profile.SlotTolerances));
-    }
-
-    private sealed class Recorder : IBuildSolver
-    {
-        public List<BuildProblem> Calls { get; } = [];
-
-        public BuildSolution Solve(BuildProblem problem)
-        {
-            Calls.Add(problem);
-            return new BuildSolution();
-        }
     }
 
     [Fact]
@@ -112,8 +99,6 @@ public class MultiStartAltStartTests
 
         Assert.Throws<InvalidOperationException>(() => bad.Validated());
     }
-
-    private static string[] Names(BuildSolution s) => s.Build.Components.Select(c => c.Name).Order().ToArray();
 
     [Fact]
     public void ShippedConfig_GivesOnlyGamingAnAltStart()
@@ -136,5 +121,4 @@ public class MultiStartAltStartTests
 
         Assert.Throws<InvalidOperationException>(() => bad.Validated());
     }
-
 }

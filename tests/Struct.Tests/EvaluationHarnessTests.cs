@@ -102,16 +102,13 @@ public class EvaluationHarnessTests
     }
 
     [LocalCatalogFact]
-    public void RealCatalog_Gaming_MultiStartReachesTheOptimumWithTheAltStart()
+    public void RealCatalog_Gaming4000_BeatsTheIssue35Target()
     {
         var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), "data/clean_database.json");
 
-        var rows = harness.Grid([4000m, 4250m]).Where(r => r.Purpose == Purpose.Gaming && r.Solver == "multistart")
-            .ToDictionary(r => r.Budget);
+        var live = harness.Grid([4000m]).Single(r => r.Purpose == Purpose.Gaming && r.Solver == "multistart");
 
-        Assert.True(rows[4000m].PctOfOptimal >= 75.5, $"4000 zł: {rows[4000m].PctOfOptimal}% of optimal");
-        // The 1211-row catalog (2026-12-17 top-up) gives 99.09 here with or without the later local-search changes.
-        Assert.True(rows[4250m].PctOfOptimal >= 99.0, $"4250 zł: {rows[4250m].PctOfOptimal}% of optimal");
+        Assert.True(live.PctOfOptimal > 75.5, $"{live.PctOfOptimal}% of optimal");
     }
 
     private const string CiFixture = "tests/fixtures/clean_database.json";

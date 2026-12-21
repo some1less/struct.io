@@ -39,7 +39,6 @@ public record PurposeProfile
 
     /// <summary>When non-empty, multi-start repeats its starts with these as <see cref="SlotTolerances"/>.</summary>
     public Dictionary<Category, decimal> AltStartSlotTolerances { get; init; } = new();
-
 }
 
 /// <summary>Minimums for slots the scorer does not rank. 0 or empty means no floor.</summary>

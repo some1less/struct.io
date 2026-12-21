@@ -97,7 +97,7 @@ public sealed class EvaluationHarness
         var findings = new List<Finding>();
         int checkedBuilds = 0, unproven = 0;
         foreach (var purpose in Enum.GetValues<Purpose>())
-            foreach (var (label, solverName) in new[] { (Plausibility.Solvers[0], "multistart"), (Plausibility.Solvers[1], "exact") })
+            foreach (var solverName in Plausibility.Solvers)
             {
                 var solved = cells.Where(c => c.Problem.Purpose == purpose)
                     .Select(c => (c.Problem, Solution: c.Runs.Single(r => r.Solver == solverName).Solution)).ToList();
@@ -110,8 +110,8 @@ public sealed class EvaluationHarness
                             b.Solution.FailedSlots.Count == 0, b.Problem, _scorer)
                         .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Problem.Budget)).ToString().ToLowerInvariant() : "" }));
                 var builds = solved.Select(b => (b.Problem.Budget, b.Solution.Build)).ToList();
-                findings.AddRange(perBuild.Concat(Plausibility.Monotonic(label, purpose, builds, _scorer, isExact ? timedOut : null))
-                    .Select(f => f with { Solver = label }));
+                findings.AddRange(perBuild.Concat(Plausibility.Monotonic(solverName, purpose, builds, _scorer, isExact ? timedOut : null))
+                    .Select(f => f with { Solver = solverName }));
             }
         return new SanityResult(findings.OrderBy(f => f.Solver).ThenBy(f => f.Purpose).ThenBy(f => f.Budget).ToList(), checkedBuilds, unproven);
     }

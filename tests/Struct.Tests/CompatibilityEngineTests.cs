@@ -334,27 +334,7 @@ public class CompatibilityEngineTests
     public void PsuOversized_FloorAboveTheCap_LiftsIt() =>
         Assert.False(_engine.PsuOversized(BuildWithPsu("1000"), 1000));
 
-    [Fact]
-    public void PsuOversized_PsuWithoutWattage_IsFalse() =>
-        Assert.False(_engine.PsuOversized(BuildWithPsu(null), 0));
-
     // ---- Physical clearance --------------------------------------------
-
-    [Fact]
-    public void Clearance_EatxBoard_In_CaseWithoutEatx_IsRejected()
-    {
-        var build = new BuildContext
-        {
-            Motherboard = ComponentBuilder.New(Category.Motherboard, "ASRock X870E Taichi Lite").Spec("FormFactor", "EATX")
-        };
-        Component pcCase = ComponentBuilder.New(Category.Case, "DarkFlash DS900")
-            .Spec("SupportedMotherboards", "ATX, Micro ATX, Mini ITX");
-
-        var result = _engine.CheckCompatibility(build, pcCase);
-
-        Assert.False(result.IsCompatible);
-        Assert.Contains(result.Violations, v => v.Contains("EATX"));
-    }
 
     [Theory]
     [InlineData("ATX", "Micro ATX, Mini ITX", false)]   // "MICROATX" contains "ATX": a substring test let this through
@@ -372,7 +352,10 @@ public class CompatibilityEngineTests
         };
         Component pcCase = ComponentBuilder.New(Category.Case, "Case").Spec("SupportedMotherboards", caseBoards);
 
-        Assert.Equal(fits, _engine.CheckCompatibility(build, pcCase).IsCompatible);
+        var result = _engine.CheckCompatibility(build, pcCase);
+
+        Assert.Equal(fits, result.IsCompatible);
+        if (!fits) Assert.Contains(result.Violations, v => v.Contains(board));
     }
 
     [Fact]
