@@ -44,7 +44,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         solution.FailedSlots.RemoveAll(f => build[Enum.Parse<Category>(f.Category)] != null);
         return solution;
 
-        // An exchange scans far more pairs, so it runs only when no single move is left.
+        // An exchange gives up a part, so it runs only when no single move gains.
         Component[]? NextMove() => BestMove(problem, build, SingleMoves(problem)) ?? BestMove(problem, build, ExchangeMoves(problem, build));
     }
 
