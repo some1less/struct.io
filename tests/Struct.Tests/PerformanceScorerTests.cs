@@ -44,20 +44,17 @@ public class PerformanceScorerTests
     private static Component Kit(string capacity, string speed) =>
         ComponentBuilder.New(Category.Ram, "kit").Spec("Capacity", capacity).Spec("Speed", speed);
 
-    [Fact]
-    public void Ram_ScoresCapacityOnALogScale_UpToEnoughForThePurpose()
+    [Theory]
+    [InlineData(Purpose.Gaming, 0.5, 1)]
+    [InlineData(Purpose.Work, 1.0 / 3, 2.0 / 3)]
+    [InlineData(Purpose.Office, 0.5, 1)]
+    public void Ram_ScoresCapacityFromTheBaseToEnoughForThePurpose(Purpose purpose, double at16, double at32)
     {
         var scorer = Scorer();
-        foreach (var purpose in Enum.GetValues<Purpose>())
-        {
-            // 0.8 × cap + 0.2 × speed at 6400 MHz (speed 1); cap is 0.2 / 0.4 / 0.6 for 16 / 32 / 64 GB
-            Assert.Equal(0.8 * 0.2 + 0.2, scorer.CalculateScore(Kit("16", "6400"), purpose), precision: 6);
-            Assert.Equal(0.8 * 0.4 + 0.2, scorer.CalculateScore(Kit("32", "6400"), purpose), precision: 6);
-            double most = purpose == Purpose.Work ? 0.6 : 0.4;
-            Assert.Equal(0.8 * most + 0.2, scorer.CalculateScore(Kit("64", "6400"), purpose), precision: 6);
-            Assert.Equal(0.8 * most + 0.2, scorer.CalculateScore(Kit("256", "9000"), purpose), precision: 6);
-            Assert.Equal(0.2 * 0.5, scorer.CalculateScore(Kit("8", "3200"), purpose), precision: 6);
-        }
+        // 0.8 × cap + 0.2 × speed at 6400 MHz (speed 1); enough is 32 GB, Work 64 GB
+        foreach (var (gb, cap) in new[] { ("4", 0.0), ("8", 0.0), ("16", at16), ("32", at32), ("64", 1.0), ("256", 1.0) })
+            Assert.Equal(0.8 * cap + 0.2, scorer.CalculateScore(Kit(gb, "6400"), purpose), precision: 6);
+        Assert.Equal(0.2 * 0.5, scorer.CalculateScore(Kit("8", "3200"), purpose), precision: 6);
     }
 
     [Fact]
@@ -65,7 +62,7 @@ public class PerformanceScorerTests
     {
         var scorer = Scorer();
         Assert.Equal(0.2, scorer.CalculateScore(ComponentBuilder.New(Category.Ram, "k").Spec("Speed", "6400"), Purpose.Work), precision: 6);
-        Assert.Equal(0.8 * 0.4, scorer.CalculateScore(ComponentBuilder.New(Category.Ram, "k").Spec("Capacity", "32"), Purpose.Work), precision: 6);
+        Assert.Equal(0.8 * 2 / 3, scorer.CalculateScore(ComponentBuilder.New(Category.Ram, "k").Spec("Capacity", "32"), Purpose.Work), precision: 6);
         Assert.Equal(0, scorer.CalculateScore(Part(Category.Ram), Purpose.Gaming));
         Assert.Equal(scorer.CalculateScore(Kit("32", "6000"), Purpose.Work), scorer.CalculateScore(Kit("32", "DDR5-6000"), Purpose.Work), precision: 6);
     }
@@ -211,6 +208,24 @@ public class PerformanceScorerTests
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { InterfaceBandwidthGBps = new() } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { ReferenceMhz = -1 } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { EnoughGb = new() { [Purpose.Gaming] = 32 } } }).Validated());
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming)]
+    [InlineData(Purpose.Work)]
+    [InlineData(Purpose.Office)]
+    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsNotAboveTheBase(Purpose purpose)
+    {
+        var ram = TestConfig.Scoring.Ram;
+        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2 })
+        {
+            var enough = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb };
+            var broken = TestConfig.Scoring with { Ram = ram with { EnoughGb = enough } };
+
+            var error = Assert.Throws<InvalidOperationException>(() => broken.Validated());
+
+            Assert.Contains($"Ram:EnoughGb:{purpose} above Ram:CapBaseGb", error.Message);
+        }
     }
 
     [Fact]
