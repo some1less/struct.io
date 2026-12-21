@@ -14,8 +14,6 @@ public class PerformanceScorerTests
     {
         public double? Ratio(Component component, BenchmarkMetric metric) =>
             ratios.TryGetValue(metric, out var r) ? r : null;
-
-        public IEnumerable<string> Unmatched(IEnumerable<Component> components) => [];
     }
 
     private static PerformanceScorer Scorer(Dictionary<BenchmarkMetric, double>? ratios = null) => new(new FakeBenchmarks(ratios ?? new()), TestConfig.Scoring);

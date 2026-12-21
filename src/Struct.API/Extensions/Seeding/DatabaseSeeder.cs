@@ -63,8 +63,8 @@ public class DatabaseSeeder
         // An API that starts on an empty catalog looks healthy and then fails every recommendation.
         if (components.Count == 0)
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
-        foreach (var name in benchmarks?.Unmatched(components) ?? [])
-            _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", name);
+        foreach (var part in components.Where(c => benchmarks?.Matches(c) == false))
+            _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", part.Name);
         return components;
     }
 

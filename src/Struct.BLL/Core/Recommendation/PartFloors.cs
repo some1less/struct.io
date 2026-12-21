@@ -1,4 +1,5 @@
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
@@ -8,6 +9,10 @@ namespace Struct.BLL.Core.Recommendation;
 public static class PartFloors
 {
     private static readonly string[] EfficiencyTiers = ["Bronze", "Silver", "Gold", "Platinum", "Titanium"];
+
+    /// <summary>Whether the recommender may pick the part: PassMark knows it and it passes the floors.</summary>
+    public static bool IsCandidate(Component part, PartFloorSettings floors, IBenchmarkProvider benchmarks) =>
+        benchmarks.Matches(part) && Passes(part, floors);
 
     // A missing or unparseable spec fails: a floor guarantees a minimum, unlike compatibility's silent pass.
     public static bool Passes(Component part, PartFloorSettings floors) => part.Category switch

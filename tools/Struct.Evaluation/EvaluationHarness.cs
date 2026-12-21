@@ -30,6 +30,7 @@ public sealed class EvaluationHarness
     private readonly ObjectiveSettings _objective;
     private readonly ExactSolverSettings _exact;
     private readonly CompatibilityEngine _compatibility;
+    private readonly IBenchmarkProvider _benchmarks;
     // One cache for the objective and every solver, so all of them see identical scores.
     private readonly CachingScorer _scorer;
 
@@ -38,8 +39,8 @@ public sealed class EvaluationHarness
         IBenchmarkProvider benchmarks, ScoringSettings scoring)
     {
         _scorer = new(new PerformanceScorer(benchmarks, scoring));
-        var unmatched = benchmarks.Unmatched(catalog).ToHashSet();
-        Catalog = catalog.Where(c => !unmatched.Contains(c.Name)).ToList();
+        _benchmarks = benchmarks;
+        Catalog = catalog.Where(benchmarks.Matches).ToList();
         _recommendation = recommendation;
         _objective = objective;
         _exact = exact;
@@ -160,7 +161,7 @@ public sealed class EvaluationHarness
     {
         var profile = _recommendation.Profiles[purpose];
         var candidates = profile.Sequence.ToDictionary(c => c,
-            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.Passes(p, profile.Floors)).ToList());
+            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.IsCandidate(p, profile.Floors, _benchmarks)).ToList());
         return new BuildProblem(candidates, profile, purpose, budget);
     }
 

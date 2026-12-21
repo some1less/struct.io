@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Struct.DAL.Models;
@@ -13,6 +14,7 @@ namespace Struct.BLL.Core.Scoring.Benchmarks;
 public class BenchmarkScores : IBenchmarkProvider
 {
 
+    private readonly ConcurrentDictionary<(BenchmarkMetric, string, string?, string?), double?> _marks = new();
     private readonly Dictionary<string, double> _cpu;
     private readonly Dictionary<string, double> _cpuSingle;
     private readonly Dictionary<string, double> _gpu;
@@ -85,19 +87,24 @@ public class BenchmarkScores : IBenchmarkProvider
 
     public double? Ratio(Component component, BenchmarkMetric metric)
     {
-        var (mark, reference) = metric switch
+        // Keyed by everything a match reads, so an edited part is looked up again.
+        var key = (metric, component.Name,
+            component.TechnicalSpecs?.GetValueOrDefault(Spec.Chipset), component.TechnicalSpecs?.GetValueOrDefault(Spec.Vram));
+        var mark = _marks.GetOrAdd(key, _ => metric switch
         {
-            BenchmarkMetric.CpuMultiThread => (MatchMark(_cpu, _cpuKeys, component.Name), _cpuReference ?? Max(_cpu)),
-            BenchmarkMetric.CpuSingleThread => (MatchMark(_cpuSingle, _cpuSingleKeys, component.Name), _cpuSingleReference ?? Max(_cpuSingle)),
-            _ => (GpuMark(component), _gpuReference ?? Max(_gpu))
+            BenchmarkMetric.CpuMultiThread => MatchMark(_cpu, _cpuKeys, component.Name),
+            BenchmarkMetric.CpuSingleThread => MatchMark(_cpuSingle, _cpuSingleKeys, component.Name),
+            _ => GpuMark(component)
+        });
+        var reference = metric switch
+        {
+            BenchmarkMetric.CpuMultiThread => _cpuReference ?? Max(_cpu),
+            BenchmarkMetric.CpuSingleThread => _cpuSingleReference ?? Max(_cpuSingle),
+            _ => _gpuReference ?? Max(_gpu)
         };
         // A part above the reference caps at 1: the scale stays fixed until the reference is moved on purpose.
         return mark.HasValue && reference > 0 ? Math.Min(mark.Value / reference, 1.0) : null;
     }
-
-    public IEnumerable<string> Unmatched(IEnumerable<Component> components) =>
-        components.Where(c => c.Category == Category.Cpu && (Ratio(c, BenchmarkMetric.CpuMultiThread) == null || Ratio(c, BenchmarkMetric.CpuSingleThread) == null)
-                           || c.Category == Category.Gpu && Ratio(c, BenchmarkMetric.Gpu) == null).Select(c => c.Name);
 
     private static double Max(Dictionary<string, double> map) => map.Count == 0 ? 0 : map.Values.Max();
 

@@ -40,7 +40,7 @@ public class BenchmarkScoresTests
         Assert.Equal(12000.0 / 46000.0, bench.Ratio(weak, BenchmarkMetric.CpuMultiThread)!.Value, 6);
         Assert.Equal(1.0, bench.Ratio(gpu, BenchmarkMetric.Gpu)!.Value, 6);
         Assert.Null(bench.Ratio(unmatched, BenchmarkMetric.CpuMultiThread));
-        Assert.Equal(["Some Exotic CPU"], bench.Unmatched([strong, weak, gpu, unmatched]));
+        Assert.Equal([strong, weak, gpu], new[] { strong, weak, gpu, unmatched }.Where(bench.Matches));
     }
 
     [Fact]
