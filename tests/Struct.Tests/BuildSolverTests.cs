@@ -391,6 +391,40 @@ public class BuildSolverTests
         Assert.Equal(local.Build.Components.Select(c => c.Id), multi.Build.Components.Select(c => c.Id));
     }
 
+    [Fact]
+    public void MultiStart_KeepsTheFullestBuild_ThenTheHighestObjective_AndTheEarlierOnATie()
+    {
+        // The third run is the answer. "c" has the highest objective but one slot fewer: it must lose both as the
+        // current best and as a later run. The last run ties with the answer.
+        string[] sockets = ["AM4", "AM5", "LGA1700", "LGA1851"];
+        var boards = sockets.Select(s =>
+            ComponentBuilder.New(Category.Motherboard, s).Spec("Socket", s).Spec("RamType", "DDR5").Build());
+        var problem = Engines.Problem(boards, 12000m, Purpose.Work);
+        var scorer = new FixedScorer(new() { ["a"] = 0.1, ["b"] = 0.2, ["c"] = 0.9 });
+        BuildSolution Run(string score, bool gpu = true) => new()
+        {
+            Build = new BuildContext
+            {
+                Cpu = ComponentBuilder.New(Category.Cpu, score).Build(),
+                Gpu = gpu ? ComponentBuilder.New(Category.Gpu, score).Build() : null
+            }
+        };
+        var runs = new[] { Run("c", gpu: false), Run("a"), Run("b"), Run("c", gpu: false), Run("b") };
+        var inner = new ScriptedSolver(runs);
+
+        var chosen = new MultiStartSolver(inner, new BuildObjective(scorer, TestConfig.Objective)).Solve(problem);
+
+        Assert.Equal(runs.Length, inner.Calls);
+        Assert.Same(runs[2], chosen);
+    }
+
+    private sealed class ScriptedSolver(IReadOnlyList<BuildSolution> runs) : IBuildSolver
+    {
+        public int Calls { get; private set; }
+
+        public BuildSolution Solve(BuildProblem problem) => runs[Calls++];
+    }
+
     private sealed class RecordingSolver : IBuildSolver
     {
         public List<BuildProblem> Calls { get; } = [];
