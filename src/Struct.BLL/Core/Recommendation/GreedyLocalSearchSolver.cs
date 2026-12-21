@@ -103,7 +103,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
     }
 
     /// <summary>The best-ranked move; with <paramref name="keepReserve"/>, the best one that leaves the cheapest compatible
-    /// part of every other empty slot affordable, if any move does.</summary>
+    /// part of every other empty slot affordable (tested strictly, see below), if any move does.</summary>
     private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves, bool keepReserve = false)
     {
         var weights = problem.Profile.Weights;
@@ -112,7 +112,8 @@ public class GreedyLocalSearchSolver : IBuildSolver
         decimal total = build.Components.Sum(c => c.Price);
         (int Filled, int Free, double Gain) bestRank = default, keptRank = default;
         Component[]? best = null, kept = null;
-        // The reserve without compatibility, a lower bound of it: a cheap test before the full one.
+        // Not a lower bound of Reserve, which counts 0 for a slot with no compatible part: a move can fail here and still keep
+        // the reserve. Kept for speed: Reserve alone made the solver much slower and changed no build on the real catalog.
         var cheapest = keepReserve
             ? problem.Profile.Sequence.ToDictionary(c => c, c => problem.Candidates[c].Select(p => p.Price).DefaultIfEmpty(0).Min())
             : null;
