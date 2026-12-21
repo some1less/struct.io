@@ -36,7 +36,7 @@ public static class EvaluationSetup
             Path.Combine(benchmarksDir, "CPU_benchmark_v4.csv"), Path.Combine(benchmarksDir, "GPU_benchmarks_v7.csv"));
         var catalog = seeder.PrepareCatalog(File.ReadAllText(Path.Combine(repoRoot, catalogPath)), benchmarks);
 
-        return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation"),
+        return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation").Validated(),
             Bind<ObjectiveSettings>("Engine:Objective"), Bind<CompatibilitySettings>("Engine:Compatibility").Validated(),
             Bind<ExactSolverSettings>("Engine:ExactSolver").Validated(), benchmarks,
             Bind<ScoringSettings>("Engine:Scoring").Validated());
