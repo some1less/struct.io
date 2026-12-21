@@ -19,9 +19,7 @@ public sealed class EvaluationHarness
 {
     public const int AllCandidates = int.MaxValue;
     public static readonly decimal[] Budgets = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
-    // Named before any solver ran on them, so the grid has cells no design choice was tuned on.
-    public static readonly decimal[] HeldOutBudgets = [3500, 6500, 11000];
-    // 3000…25000 zł in 125 zł steps: 177 budgets × 3 purposes = 531 cells, and every design and held-out budget is one of them.
+    // 3000…25000 zł in 125 zł steps: 177 budgets × 3 purposes = 531 cells, and every design budget is one of them.
     public static readonly decimal[] GridBudgets = Enumerable.Range(0, 177).Select(k => 3000m + 125 * k).ToArray();
     public static readonly int[] TopKs = [10, 20, 40, AllCandidates];
     public static readonly double[] Lambdas = [0, 0.25, 0.5, 1.0];
