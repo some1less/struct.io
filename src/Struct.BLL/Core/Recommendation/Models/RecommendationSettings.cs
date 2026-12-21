@@ -11,11 +11,15 @@ public record RecommendationSettings
 
     public Dictionary<Purpose, PurposeProfile> Profiles { get; init; } = new();
 
-    /// <summary>Fails at startup on a slot tolerance (also the alternative start one) below 1.</summary>
+    /// <summary>Fails at startup on a slot tolerance (also the alternative start one) below 1, or an unknown PSU tier.</summary>
     public RecommendationSettings Validated()
     {
         foreach (var (purpose, profile) in Profiles)
         {
+            // An unknown tier would rank like "no floor".
+            if (profile.Floors.MinPsuEfficiency is { Length: > 0 } tier && PartFloors.EfficiencyRank(tier) < 0)
+                throw new InvalidOperationException(
+                    $"Engine:Recommendation:Profiles:{purpose}:Floors:MinPsuEfficiency is not an 80 PLUS tier: {tier}.");
             foreach (var (name, map) in new[] { (nameof(profile.SlotTolerances), profile.SlotTolerances),
                          (nameof(profile.AltStartSlotTolerances), profile.AltStartSlotTolerances) })
                 foreach (var (category, tolerance) in map)

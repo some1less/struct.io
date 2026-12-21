@@ -25,6 +25,6 @@ public static class PartFloors
 
     private static double Number(Component part, string key) => SpecReader.GetNumber(part.TechnicalSpecs, key, 0);
 
-    private static int EfficiencyRank(string? value) =>
+    internal static int EfficiencyRank(string? value) =>
         string.IsNullOrEmpty(value) ? -1 : Array.FindIndex(EfficiencyTiers, t => value.Contains(t, StringComparison.OrdinalIgnoreCase));
 }

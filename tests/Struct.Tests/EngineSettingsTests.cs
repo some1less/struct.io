@@ -78,4 +78,23 @@ public class EngineSettingsTests
 
         Assert.Equal(8, solution.FailedSlots.Count);
     }
+
+    [Theory]
+    [InlineData("Bronz", false)]
+    [InlineData("80+ Gold", true)]
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    public void RecommendationSettings_RejectAMisspelledPsuTier_ButAllowNoFloor(string? tier, bool valid)
+    {
+        var shipped = TestConfig.Recommendation;
+        var profile = shipped.Profiles[Purpose.Work];
+        var settings = shipped with
+        {
+            Profiles = new() { [Purpose.Work] = profile with { Floors = profile.Floors with { MinPsuEfficiency = tier! } } }
+        };
+
+        var error = Record.Exception(() => settings.Validated());
+
+        Assert.Equal(valid, error is null);
+    }
 }
