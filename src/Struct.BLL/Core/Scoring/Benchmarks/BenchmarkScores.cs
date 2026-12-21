@@ -149,6 +149,10 @@ public partial class BenchmarkScores : IBenchmarkProvider
         return null;
     }
 
+    /// <summary>Loads the two PassMark CSVs from a folder, under the names scraper/fetch_benchmarks.py writes.</summary>
+    public static BenchmarkScores FromDirectory(string directory) => FromCsvFiles(
+        Path.Combine(directory, "CPU_benchmark_v4.csv"), Path.Combine(directory, "GPU_benchmarks_v7.csv"));
+
     /// <summary>Loads the two PassMark CSVs (cpuName,cpuMark,threadMark / gpuName,G3Dmark).</summary>
     public static BenchmarkScores FromCsvFiles(string cpuCsvPath, string gpuCsvPath)
     {
@@ -159,28 +163,34 @@ public partial class BenchmarkScores : IBenchmarkProvider
             fixedReferences: true);
     }
 
+    // Without the tables every CPU and GPU scores 0, so a missing or unusable one stops the app.
     private static Dictionary<string, double> ReadCsv(string path, string nameColumn, string markColumn)
     {
         var result = new Dictionary<string, double>();
-        if (!File.Exists(path)) return result;
+        var lines = File.Exists(path) ? File.ReadLines(path) : [];
+        int nameIdx = -1, markIdx = -1;
 
-        using var reader = new StreamReader(path);
-        var header = reader.ReadLine();
-        if (header == null) return result;
-
-        var columns = SplitCsv(header.TrimStart('﻿'));
-        int nameIdx = Array.FindIndex(columns, h => h.Equals(nameColumn, StringComparison.OrdinalIgnoreCase));
-        int markIdx = Array.FindIndex(columns, h => h.Equals(markColumn, StringComparison.OrdinalIgnoreCase));
-        if (nameIdx < 0 || markIdx < 0) return result;
-
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        foreach (var line in lines)
         {
+            if (nameIdx < 0)
+            {
+                var columns = SplitCsv(line.TrimStart('\uFEFF'));
+                nameIdx = Array.FindIndex(columns, h => h.Equals(nameColumn, StringComparison.OrdinalIgnoreCase));
+                markIdx = Array.FindIndex(columns, h => h.Equals(markColumn, StringComparison.OrdinalIgnoreCase));
+                if (nameIdx < 0 || markIdx < 0) break;
+                continue;
+            }
             var fields = SplitCsv(line);
             if (fields.Length <= Math.Max(nameIdx, markIdx)) continue;
             if (double.TryParse(fields[markIdx], NumberStyles.Any, CultureInfo.InvariantCulture, out var mark) && mark > 0)
                 result[fields[nameIdx]] = mark;
         }
+
+        if (result.Count == 0)
+            throw new InvalidDataException(
+                $"PassMark table '{Path.GetFullPath(path)}' is missing or has no usable '{markColumn}' rows. " +
+                "The data is not in the repository because PassMark's terms do not allow publishing it. " +
+                "Create it with scraper/fetch_benchmarks.py, or point Seeding:BenchmarksPath at a folder that has it.");
         return result;
     }
 

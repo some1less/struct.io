@@ -8,7 +8,8 @@ browser would. No values are altered — we only project the name and mark colum
 `BenchmarkScores.FromCsvFiles` reads.
 
 Run: ./venv/bin/python fetch_benchmarks.py [cpu] [gpu]   (no argument refreshes both)
-Output: src/Struct.API/Extensions/Seeding/benchmarks/{CPU_benchmark_v4.csv, GPU_benchmarks_v7.csv}
+Output: data/benchmarks/{CPU_benchmark_v4.csv, GPU_benchmarks_v7.csv}. data/ is git-ignored and must stay so:
+PassMark's terms do not allow publishing this data without permission.
 """
 import csv
 import json
@@ -19,7 +20,7 @@ from http.cookiejar import CookieJar
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-OUT_DIR = os.path.join("..", "src", "Struct.API", "Extensions", "Seeding", "benchmarks")
+OUT_DIR = os.path.join("..", "data", "benchmarks")
 
 SOURCES = {
     # (mega page used to prime the cookie, data endpoint, out file, name header,

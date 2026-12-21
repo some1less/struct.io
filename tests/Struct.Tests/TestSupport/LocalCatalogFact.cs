@@ -1,12 +1,13 @@
 namespace Struct.Tests.TestSupport;
 
-/// <summary>A fact over the real catalog: data/ is the author's dataset and stays out of git, so CI skips it.</summary>
+/// <summary>A fact over the real catalog and PassMark tables: data/ stays out of git, so CI skips it.</summary>
 public sealed class LocalCatalogFactAttribute : FactAttribute
 {
     public LocalCatalogFactAttribute()
     {
-        if (!File.Exists(Path.Combine(RepoRoot(), "data", "clean_database.json")))
-            Skip = "needs the local catalog data/clean_database.json";
+        string[] needed = ["clean_database.json", "benchmarks/CPU_benchmark_v4.csv", "benchmarks/GPU_benchmarks_v7.csv"];
+        if (needed.Any(f => !File.Exists(Path.Combine(RepoRoot(), "data", f))))
+            Skip = "needs the local catalog data/clean_database.json and the PassMark tables in data/benchmarks";
     }
 
     public static string RepoRoot()
