@@ -168,15 +168,23 @@ public class RecommendationEngineTests
     }
 
     [Fact]
-    public async Task Floors_AllowBronzePsu_AndWorkDoesNotFloorRam()
+    public async Task Floors_AllowBronzePsu()
     {
         Assert.Equal("Bronze PSU", (await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "Bronze PSU", ("Wattage", "750"), ("Efficiency", "80+ Bronze")))).Name);
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming)]
+    [InlineData(Purpose.Work)]
+    [InlineData(Purpose.Office)]
+    public async Task Floors_NoPurposeGetsLessThan16GbOfRam(Purpose purpose)
+    {
         var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category != Category.Ram).ToList();
-        catalog.Add(Cheap(Category.Ram, "Single 8GB", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "1")));
-        var work = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Work });
-        var gaming = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
-        Assert.True(work.IsSuccess);
-        Assert.Contains(gaming.FailedSlots, f => f.Category == "Ram");
+        catalog.Add(Cheap(Category.Ram, "Kit 8GB", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "2")));
+
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = purpose });
+
+        Assert.Contains(result.FailedSlots, f => f.Category == "Ram");
     }
 
     [Fact]
