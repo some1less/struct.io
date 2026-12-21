@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Struct.API.Extensions.Seeding.Parsers;
+using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Context;
 using Struct.DAL.Models;
@@ -28,12 +29,13 @@ public class DatabaseSeeder
         _logger = logger;
     }
 
-    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null)
+    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null,
+        StorageScoringSettings? storage = null)
     {
         // Never delete here: BuildComponent → Component cascades, so a reseed would wipe every SavedBuild.
         if (_context.Components.Any()) return;
 
-        var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks);
+        var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks, storage);
 
         /* save in batches to prevent database lockups */
         for (int i = 0; i < uniqueComponents.Count; i += BatchSize)
@@ -56,8 +58,8 @@ public class DatabaseSeeder
         return await File.ReadAllTextAsync(path);
     }
 
-    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark does not know are logged (they are never recommended).</summary>
-    public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks)
+    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark or the interface table does not know are logged.</summary>
+    public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks, StorageScoringSettings? storage = null)
     {
         var components = ParseCatalog(json).DistinctBy(c => c.Name).ToList();
         // An API that starts on an empty catalog looks healthy and then fails every recommendation.
@@ -65,7 +67,23 @@ public class DatabaseSeeder
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
         foreach (var part in components.Where(c => benchmarks?.Matches(c) == false))
             _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", part.Name);
+        if (storage != null)
+            WarnUnknownInterfaces(components, storage);
         return components;
+    }
+
+    private void WarnUnknownInterfaces(IEnumerable<Component> components, StorageScoringSettings storage)
+    {
+        var known = storage.InterfaceBandwidthGBps.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in components.Where(c => c.Category is Category.Ssd or Category.Hdd))
+        {
+            // An HDD is scored at the HDD bandwidth, whatever its interface says.
+            if (SpecReader.GetString(part.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true)
+                continue;
+            var name = SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim();
+            if (name == null || !known.Contains(name))
+                _logger.LogWarning("Unknown storage interface '{Interface}' for {Name}; it scores like a hard disk.", name, part.Name);
+        }
     }
 
     public List<Component> ParseCatalog(string json)
