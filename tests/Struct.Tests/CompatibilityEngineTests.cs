@@ -339,6 +339,7 @@ public class CompatibilityEngineTests
     [Theory]
     [InlineData("ATX", "Micro ATX, Mini ITX", false)]   // "MICROATX" contains "ATX": a substring test let this through
     [InlineData("EATX", "Micro ATX, Mini ITX", false)]
+    [InlineData("EATX", "ATX, Micro ATX, Mini ITX", false)]
     [InlineData("EATX", "EATX, ATX, Micro ATX, Mini ITX", true)]
     [InlineData("E-ATX", "EATX, ATX", true)]
     [InlineData("ATX", "EATX, ATX", true)]

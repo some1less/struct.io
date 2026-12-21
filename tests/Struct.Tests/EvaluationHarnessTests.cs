@@ -108,7 +108,7 @@ public class EvaluationHarnessTests
 
         var live = harness.Grid([4000m]).Single(r => r.Purpose == Purpose.Gaming && r.Solver == "multistart");
 
-        Assert.True(live.PctOfOptimal > 75.5, $"{live.PctOfOptimal}% of optimal");
+        Assert.True(live.PctOfOptimal >= 99, $"{live.PctOfOptimal}% of optimal");
     }
 
     private const string CiFixture = "tests/fixtures/clean_database.json";

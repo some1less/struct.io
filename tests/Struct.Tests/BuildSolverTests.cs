@@ -495,6 +495,24 @@ public class BuildSolverTests
     }
 
     [Fact]
+    public void MultiStart_OnATie_KeepsTheUnrestrictedRun()
+    {
+        // A kit without Type joins no platform, so every platform run ties with a different kit.
+        var catalog = CatalogFactory.UpgradableCatalog();
+        var kit = catalog.Single(c => c.Category == Category.Ram);
+        Component untyped = ComponentBuilder.New(Category.Ram, kit.Name).Price(kit.Price)
+            .Spec("Capacity", "32").Spec("Speed", "6000").Spec("Modules", "2");
+        catalog.Insert(0, untyped);
+        var problem = Engines.Problem(catalog, 9000m);
+
+        var local = Engines.GreedyLocalSearch().Solve(problem);
+        var multi = Engines.MultiStart().Solve(problem);
+
+        Assert.Same(untyped, local.Build.Ram);
+        Assert.Equal(local.Build.Components.Select(c => c.Id), multi.Build.Components.Select(c => c.Id));
+    }
+
+    [Fact]
     public void Exact_ReportsEveryUnfillableSlot_WithNominalSlotBudgets()
     {
         var problem = Engines.Problem(CatalogFactory.FullCoherentCatalog(), 100m);
@@ -528,6 +546,20 @@ public class BuildSolverTests
             .Solve(Engines.Problem(catalog, 12000m));
 
         Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+    }
+
+    [Fact]
+    public void Greedy_OnEqualScoreAndPrice_PicksTheLowerId()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        var first = catalog.Single(c => c.Category == Category.Gpu);
+        Component second = ComponentBuilder.New(Category.Gpu, first.Name).Price(first.Price)
+            .Spec("TDP", "200").Spec("Length", "240");
+        catalog.Add(second);
+        var problem = Engines.Problem(catalog, 12000m);
+        (first.Id, second.Id) = (second.Id, first.Id);
+
+        Assert.Same(second, Engines.Greedy().Solve(problem).Build.Gpu);
     }
 
     [Fact]

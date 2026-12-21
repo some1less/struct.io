@@ -100,6 +100,15 @@ public class PerformanceScorerTests
         Assert.Equal(0.7 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(hdd, Purpose.Work), precision: 6);
     }
 
+    [Fact]
+    public void Storage_SataIII_ScoresAsSata_WhateverTheCaseAndSpaces()
+    {
+        double Score(string iface) => Scorer().CalculateScore(Drive(Category.Ssd, "SSD", iface, "1000"), Purpose.Gaming);
+
+        Assert.Equal(Score("2,5\" SATA"), Score(" sata iii (6 gb/s) "), precision: 6);
+        Assert.True(Score(" sata iii (6 gb/s) ") > Score("mystery bus"));
+    }
+
     [LocalCatalogFact]
     public void RealCatalog_EverySsdInterface_HasABandwidth()
     {
