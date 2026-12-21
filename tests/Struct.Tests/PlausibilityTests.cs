@@ -160,15 +160,23 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void RamShare_FlagsOnlyAKitAboveEnough_ThatCostsMoreThanAQuarter()
+    public void RamShare_PassesAtAQuarter()
     {
         var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
         Assert.Empty(Check(Build(Ram(64, 2, 1000), rest), Purpose.Office, 9000, "ram_share"));
-        Assert.Single(Check(Build(Ram(64, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
-        Assert.Single(Check(Build(Ram(64, 2, 1500), rest), Purpose.Gaming, 9000, "ram_share"));
-        Assert.Empty(Check(Build(Ram(32, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
-        Assert.Empty(Check(Build(Ram(64, 2, 1500), rest), Purpose.Work, 9000, "ram_share"));
-        Assert.Single(Check(Build(Ram(128, 2, 1500), rest), Purpose.Work, 9000, "ram_share"));
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming, 32, Plausibility.Report)]
+    [InlineData(Purpose.Gaming, 64, Plausibility.Violation)]
+    [InlineData(Purpose.Office, 32, Plausibility.Report)]
+    [InlineData(Purpose.Office, 64, Plausibility.Violation)]
+    [InlineData(Purpose.Work, 64, Plausibility.Report)]
+    [InlineData(Purpose.Work, 128, Plausibility.Violation)]
+    public void RamShare_AboveAQuarter_IsAViolationOnlyForAKitAboveEnough(Purpose purpose, int gb, string status)
+    {
+        var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
+        Assert.Equal(status, Assert.Single(Check(Build(Ram(gb, 2, 1500), rest), purpose, 9000, "ram_share")).Status);
     }
 
     [Fact]
@@ -293,14 +301,16 @@ public class PlausibilityTests
     public void ShareRules_AreSkipped_OnAnIncompleteBuild()
     {
         var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
-        var build = Build(Cpu(price: 1000), Gpu(1000), Ram(32, 2, 1500), rest);
+        var build = Build(Cpu(price: 1000), Gpu(1000), Ram(64, 2, 3000), rest);
 
         var findings = Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus, complete: false).Select(f => f.Rule).ToList();
 
         Assert.DoesNotContain("gaming_cpu_gpu_share", findings);
         Assert.DoesNotContain("ram_share", findings);
         Assert.Contains("unspent_budget", findings);
-        Assert.Contains("gaming_cpu_gpu_share", Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus).Select(f => f.Rule));
+        var whenComplete = Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus).Select(f => f.Rule).ToList();
+        Assert.Contains("gaming_cpu_gpu_share", whenComplete);
+        Assert.Contains("ram_share", whenComplete);
     }
 
     [Fact]

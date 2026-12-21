@@ -59,7 +59,7 @@ public static class Plausibility
         new("ram_capacity", "RAM capacity in GB from 10000 zl", All, MinBudget: 10000, Threshold: 32),
         new("gaming_ram_dual_channel", "Gaming RAM module count from 4000 zl", Gaming, MinBudget: 4000, Threshold: 2),
         new("gaming_cpu_gpu_share", "Gaming CPU + GPU price as a share of the build price", Gaming, Threshold: 0.50),
-        new("ram_share", "RAM price as a share of the build price, for a kit above what is enough for the purpose (32 GB, Work 64 GB)", All, Threshold: 0.25),
+        new("ram_share", "RAM price as a share of the build price; a violation for a kit above what is enough for the purpose (32 GB, Work 64 GB), else a report", All, Threshold: 0.25),
         new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
             Pattern: @"Ryzen \d \d{4}G"),
         new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover; an upgrade is a higher part score, even when the objective would not take it)", All, Threshold: 0.10),
@@ -133,12 +133,11 @@ public static class Plausibility
         }
 
         var ramShareRule = RuleNamed("ram_share");
-        if (ramShareRule.AppliesTo(purpose, budget) && complete && build.Ram is { } kitPrice && total > 0
-            && Number(kitPrice, Spec.Capacity) > RamEnoughGb(purpose))
+        if (ramShareRule.AppliesTo(purpose, budget) && complete && build.Ram is { } kitPrice && total > 0)
         {
             double share = (double)(kitPrice.Price / total);
             if (share > ramShareRule.Threshold)
-                yield return Make(ramShareRule, Violation, kitPrice.Name, N(share), $"<= {N(ramShareRule.Threshold)}");
+                yield return Make(ramShareRule, Number(kitPrice, Spec.Capacity) > RamEnoughGb(purpose) ? Violation : Report, kitPrice.Name, N(share), $"<= {N(ramShareRule.Threshold)}");
         }
 
         var apuRule = RuleNamed("gaming_apu_with_dgpu");
