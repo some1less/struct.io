@@ -58,13 +58,16 @@ public static class Plausibility
         new("ram_capacity", "RAM capacity in GB from 10000 zl", All, MinBudget: 10000, Threshold: 32),
         new("gaming_ram_dual_channel", "Gaming RAM module count from 4000 zl", Gaming, MinBudget: 4000, Threshold: 2),
         new("gaming_cpu_gpu_share", "Gaming CPU + GPU price as a share of the build price", Gaming, Threshold: 0.50),
-        new("ram_share", "RAM price as a share of the build price", All, Threshold: 0.25),
+        new("ram_share", "RAM price as a share of the build price, for a kit above what is enough for the purpose (32 GB, Work 64 GB)", All, Threshold: 0.25),
         new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
             Pattern: @"Ryzen \d \d{4}G"),
         new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover; an upgrade is a higher part score, even when the objective would not take it)", All, Threshold: 0.10),
         new("work_gpu_cheapest", "Work GPU is not the cheapest GPU among the candidates from 8000 zl", Work, MinBudget: 8000),
         new("cooler_vs_tdp", "cooler class (air: height mm, water: radiator mm) against the CPU TDP in W; a missing spec skips the rule", All),
     ];
+
+    // Own values, independent of the engine's.
+    private static double RamEnoughGb(Purpose purpose) => purpose == Purpose.Work ? 64 : 32;
 
     // Own thresholds, independent of the engine: CPU TDP >= key needs a cooler of class >= value.
     private static readonly (double Tdp, int MinClass)[] CoolerMinClassByTdp = [(250, 4), (150, 3)];
@@ -129,7 +132,8 @@ public static class Plausibility
         }
 
         var ramShareRule = RuleNamed("ram_share");
-        if (ramShareRule.AppliesTo(purpose, budget) && complete && build.Ram is { } kitPrice && total > 0)
+        if (ramShareRule.AppliesTo(purpose, budget) && complete && build.Ram is { } kitPrice && total > 0
+            && Number(kitPrice, Spec.Capacity) > RamEnoughGb(purpose))
         {
             double share = (double)(kitPrice.Price / total);
             if (share > ramShareRule.Threshold)

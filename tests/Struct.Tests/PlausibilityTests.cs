@@ -136,11 +136,15 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void RamShare_PassesAtAQuarter_FailsAbove_ForEveryPurpose()
+    public void RamShare_FlagsOnlyAKitAboveEnough_ThatCostsMoreThanAQuarter()
     {
         var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
-        Assert.Empty(Check(Build(Ram(32, 2, 1000), rest), Purpose.Office, 9000, "ram_share"));
-        Assert.Single(Check(Build(Ram(32, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
+        Assert.Empty(Check(Build(Ram(64, 2, 1000), rest), Purpose.Office, 9000, "ram_share"));
+        Assert.Single(Check(Build(Ram(64, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
+        Assert.Single(Check(Build(Ram(64, 2, 1500), rest), Purpose.Gaming, 9000, "ram_share"));
+        Assert.Empty(Check(Build(Ram(32, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
+        Assert.Empty(Check(Build(Ram(64, 2, 1500), rest), Purpose.Work, 9000, "ram_share"));
+        Assert.Single(Check(Build(Ram(128, 2, 1500), rest), Purpose.Work, 9000, "ram_share"));
     }
 
     [Fact]
