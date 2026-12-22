@@ -47,16 +47,17 @@ public class PerformanceScorerTests
         ComponentBuilder.New(Category.Ram, "kit").Spec("Capacity", capacity).Spec("Speed", speed);
 
     [Fact]
-    public void Ram_ScoresCapacityOnALogScale_ForEveryPurpose()
+    public void Ram_ScoresCapacityOnALogScale_UpToEnoughForThePurpose()
     {
         var scorer = Scorer();
         foreach (var purpose in Enum.GetValues<Purpose>())
         {
-            // 0.8 × cap + 0.2 × speed at 6400 MHz (speed 1); cap is 0.2 / 0.4 / 0.6 / 0.8 / 1.0 for 16 / 32 / 64 / 128 / 256 GB
+            // 0.8 × cap + 0.2 × speed at 6400 MHz (speed 1); cap is 0.2 / 0.4 / 0.6 for 16 / 32 / 64 GB
             Assert.Equal(0.8 * 0.2 + 0.2, scorer.CalculateScore(Kit("16", "6400"), purpose), precision: 6);
             Assert.Equal(0.8 * 0.4 + 0.2, scorer.CalculateScore(Kit("32", "6400"), purpose), precision: 6);
-            Assert.Equal(0.8 * 0.8 + 0.2, scorer.CalculateScore(Kit("128", "6400"), purpose), precision: 6);
-            Assert.Equal(1.0, scorer.CalculateScore(Kit("256", "9000"), purpose), precision: 6);
+            double most = purpose == Purpose.Work ? 0.6 : 0.4;
+            Assert.Equal(0.8 * most + 0.2, scorer.CalculateScore(Kit("64", "6400"), purpose), precision: 6);
+            Assert.Equal(0.8 * most + 0.2, scorer.CalculateScore(Kit("256", "9000"), purpose), precision: 6);
             Assert.Equal(0.2 * 0.5, scorer.CalculateScore(Kit("8", "3200"), purpose), precision: 6);
         }
     }
@@ -146,7 +147,7 @@ public class PerformanceScorerTests
     }
 
     [Theory]
-    [InlineData("120", 0)]
+    [InlineData("120", 3)]
     [InlineData("240", 4)]
     [InlineData("280", 4)]
     [InlineData("360", 5)]
@@ -155,11 +156,11 @@ public class PerformanceScorerTests
         Assert.Equal(expectedClass / 5.0, Scorer().CalculateScore(Aio(radiator), Purpose.Work), precision: 6);
 
     [Fact]
-    public void Cooler_MissingSpec_IsClassZero()
+    public void Cooler_MissingSpec_HasNoClass_AndScoresZero()
     {
         var bounds = TestConfig.Scoring.Cooler;
-        Assert.Equal(0, CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c"), bounds));
-        Assert.Equal(0, CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "True"), bounds));
+        Assert.Null(CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c"), bounds));
+        Assert.Null(CoolerClass.Of(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "True"), bounds));
         Assert.Equal(0, Scorer().CalculateScore(ComponentBuilder.New(Category.Cooler, "c").Spec("WaterCooled", "False"), Purpose.Gaming));
     }
 
@@ -220,6 +221,7 @@ public class PerformanceScorerTests
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { SpeedShare = new() { [Purpose.Gaming] = 0.7 } } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { InterfaceBandwidthGBps = new() } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { ReferenceMhz = -1 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { EnoughGb = new() { [Purpose.Gaming] = 32 } } }).Validated());
     }
 
     [Fact]

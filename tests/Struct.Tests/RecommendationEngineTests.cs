@@ -168,15 +168,38 @@ public class RecommendationEngineTests
     }
 
     [Fact]
-    public async Task Floors_AllowBronzePsu_AndWorkDoesNotFloorRam()
+    public async Task Floors_AllowBronzePsu()
     {
         Assert.Equal("Bronze PSU", (await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "Bronze PSU", ("Wattage", "750"), ("Efficiency", "80+ Bronze")))).Name);
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming)]
+    [InlineData(Purpose.Work)]
+    [InlineData(Purpose.Office)]
+    public async Task Floors_NoPurposeGetsLessThan16GbOfRam(Purpose purpose)
+    {
         var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category != Category.Ram).ToList();
-        catalog.Add(Cheap(Category.Ram, "Single 8GB", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "1")));
-        var work = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Work });
-        var gaming = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
-        Assert.True(work.IsSuccess);
-        Assert.Contains(gaming.FailedSlots, f => f.Category == "Ram");
+        catalog.Add(Cheap(Category.Ram, "Kit 8GB", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "2")));
+
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = purpose });
+
+        Assert.Contains(result.FailedSlots, f => f.Category == "Ram");
+    }
+
+    [Theory]
+    [InlineData(Category.Ssd, "959", false)]
+    [InlineData(Category.Ssd, "960", true)]
+    [InlineData(Category.Ssd, null, false)]
+    [InlineData(Category.Ram, "15", false)]
+    [InlineData(Category.Ram, "16", true)]
+    [InlineData(Category.Ram, null, false)]
+    public void Floors_CapacityBounds_AreTheSameForEveryPurpose(Category category, string? capacity, bool passes)
+    {
+        var part = ComponentBuilder.New(category, "part").Spec("Modules", "2");
+        if (capacity != null) part.Spec("Capacity", capacity);
+
+        Assert.All(TestConfig.Recommendation.Profiles, p => Assert.Equal(passes, PartFloors.Passes(part.Build(), p.Value.Floors)));
     }
 
     [Fact]

@@ -41,9 +41,10 @@ public record PurposeProfile
     public Dictionary<Category, decimal> AltStartSlotTolerances { get; init; } = new();
 }
 
-/// <summary>Minimums for slots the scorer does not rank. 0 or empty means no floor.</summary>
+/// <summary>A part below its minimum is never a candidate, whatever its score. 0 or empty means no floor.</summary>
 public record PartFloorSettings
 {
+    /// <summary>960 GB counts as the 1 TB class.</summary>
     public double MinSsdCapacityGb { get; init; }
     public double MinRamCapacityGb { get; init; }
     public double MinRamModules { get; init; }

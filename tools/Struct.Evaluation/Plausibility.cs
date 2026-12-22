@@ -50,15 +50,16 @@ public static class Plausibility
     [
         new("psu_oversized", "PSU wattage above 2 x the engine's required watts (exempt when no catalog PSU fits in [required, 2 x required])",
             All, Threshold: 2),
-        new("cpu_weaker_at_higher_budget", "one row per budget whose CPU score is below the best CPU score at any lower budget (same solver and purpose)", All),
-        new("gpu_weaker_at_higher_budget", "one row per budget whose GPU score is below the best GPU score at any lower budget (same solver and purpose)", All),
+        new("worse_build_at_higher_budget", "one row per budget whose build ranks below the best build at any lower budget by (filled slots, objective), same solver and purpose: that cheaper build still fits, so the search missed it", All),
+        new("cpu_weaker_at_higher_budget", "report: CPU score below the one a budget step below (same solver and purpose); a fair trade when the whole build gains", All),
+        new("gpu_weaker_at_higher_budget", "report: GPU score below the one a budget step below (same solver and purpose); a fair trade when the whole build gains", All),
         // Vendors sell 960 and 480 GB drives as 1 TB and 500 GB class.
         new("gaming_ssd_capacity", "Gaming SSD capacity in GB: 1000 from 5000 zl, 500 below", Gaming, MinBudget: 5000,
             Threshold: 1000, FallbackThreshold: 500, Tolerance: 0.95),
         new("ram_capacity", "RAM capacity in GB from 10000 zl", All, MinBudget: 10000, Threshold: 32),
         new("gaming_ram_dual_channel", "Gaming RAM module count from 4000 zl", Gaming, MinBudget: 4000, Threshold: 2),
         new("gaming_cpu_gpu_share", "Gaming CPU + GPU price as a share of the build price", Gaming, Threshold: 0.50),
-        new("ram_share", "RAM price as a share of the build price", All, Threshold: 0.25),
+        new("ram_share", "RAM price as a share of the build price; a violation for a kit above what is enough for the purpose (32 GB, Work 64 GB), else a report", All, Threshold: 0.25),
         new("gaming_apu_with_dgpu", "Gaming build with an AMD APU (name pattern) and a discrete GPU", Gaming,
             Pattern: @"Ryzen \d \d{4}G"),
         new("unspent_budget", "share of the budget left unspent (exempt when no single-slot upgrade fits the leftover; an upgrade is a higher part score, even when the objective would not take it)", All, Threshold: 0.10),
@@ -66,15 +67,18 @@ public static class Plausibility
         new("cooler_vs_tdp", "cooler class (air: height mm, water: radiator mm) against the CPU TDP in W; a missing spec skips the rule", All),
     ];
 
+    // Own values, independent of the engine's.
+    private static double RamEnoughGb(Purpose purpose) => purpose == Purpose.Work ? 64 : 32;
+
     // Own thresholds, independent of the engine: CPU TDP >= key needs a cooler of class >= value.
     private static readonly (double Tdp, int MinClass)[] CoolerMinClassByTdp = [(250, 4), (150, 3)];
 
-    /// <summary>Water-cooled: radiator 360 mm and up is class 5, 240 mm and up class 4, else 0. Air: height under 100 mm is class 1, under 150 mm class 2, else 3. Null when the needed spec is missing.</summary>
+    /// <summary>Water-cooled: radiator 360 mm and up is class 5, 240 mm and up class 4, else 3. Air: height under 100 mm is class 1, under 150 mm class 2, else 3. Null when the needed spec is missing.</summary>
     public static int? CoolerClass(Component cooler)
     {
         bool water = SpecReader.GetString(cooler.TechnicalSpecs, Spec.WaterCooled)?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
         return water
-            ? Number(cooler, Spec.RadiatorSize) switch { null => null, >= 360 => 5, >= 240 => 4, _ => 0 }
+            ? Number(cooler, Spec.RadiatorSize) switch { null => null, >= 360 => 5, >= 240 => 4, _ => 3 }
             : Number(cooler, Spec.Height) switch { null => null, < 100 => 1, < 150 => 2, _ => 3 };
     }
 
@@ -133,7 +137,7 @@ public static class Plausibility
         {
             double share = (double)(kitPrice.Price / total);
             if (share > ramShareRule.Threshold)
-                yield return Make(ramShareRule, Violation, kitPrice.Name, N(share), $"<= {N(ramShareRule.Threshold)}");
+                yield return Make(ramShareRule, Number(kitPrice, Spec.Capacity) > RamEnoughGb(purpose) ? Violation : Report, kitPrice.Name, N(share), $"<= {N(ramShareRule.Threshold)}");
         }
 
         var apuRule = RuleNamed("gaming_apu_with_dgpu");
@@ -200,24 +204,39 @@ public static class Plausibility
         return rest;
     }
 
-    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order.</summary>
+    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order. The whole build must never rank below
+    /// a cheaper one (violation); a weaker CPU or GPU than one step below is only reported, once per fall.</summary>
     public static IEnumerable<Finding> Monotonic(string solver, Purpose purpose,
-        IEnumerable<(decimal Budget, BuildContext Build)> builds, IPerformanceScorer scorer,
+        IEnumerable<(decimal Budget, BuildContext Build, double Objective)> builds, IPerformanceScorer scorer,
         IReadOnlySet<decimal>? unprovenBudgets = null)
     {
+        var ordered = builds.OrderBy(b => b.Budget).ToList();
+        static string N(double v) => v.ToString("F4", CultureInfo.InvariantCulture);
+        string Proven(decimal a, decimal b) =>
+            unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(a) && !unprovenBudgets.Contains(b)).ToString().ToLowerInvariant();
+
+        (int Filled, double Objective, decimal Budget)? best = null;
+        foreach (var (budget, build, objective) in ordered)
+        {
+            // Rounded: the same scores summed in another order differ in the last bits.
+            var rank = (Filled: build.Components.Count(), Objective: Math.Round(objective, 9));
+            if (best is { } b && rank.CompareTo((b.Filled, b.Objective)) < 0)
+                yield return new Finding(solver, purpose, budget, "worse_build_at_higher_budget", Violation, "", N(objective), N(b.Objective),
+                    $"{rank.Filled} slots; best at budget {b.Budget}: {b.Filled} slots", Proven(budget, b.Budget));
+            else best = (rank.Filled, rank.Objective, budget);
+        }
+
         foreach (var (name, category) in new[] { ("cpu_weaker_at_higher_budget", Category.Cpu), ("gpu_weaker_at_higher_budget", Category.Gpu) })
         {
-            (double Score, decimal Budget, string Part)? best = null;
-            foreach (var (budget, build) in builds.OrderBy(b => b.Budget))
+            (double Score, decimal Budget, string Part)? below = null;
+            foreach (var (budget, build, _) in ordered)
             {
                 if (build[category] is not { } part) continue;
                 double score = scorer.CalculateScore(part, purpose);
-                if (best is { } b && score < b.Score)
-                    yield return new Finding(solver, purpose, budget, name, Violation, part.Name,
-                        score.ToString("F4", CultureInfo.InvariantCulture), $"{b.Score.ToString("F4", CultureInfo.InvariantCulture)}",
-                        $"best at budget {b.Budget}: {b.Part}",
-                        unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(budget) && !unprovenBudgets.Contains(b.Budget)).ToString().ToLowerInvariant());
-                if (best is not { } cur || score > cur.Score) best = (score, budget, part.Name);
+                if (below is { } b && score < b.Score)
+                    yield return new Finding(solver, purpose, budget, name, Report, part.Name, N(score), N(b.Score),
+                        $"at budget {b.Budget}: {b.Part}", Proven(budget, b.Budget));
+                below = (score, budget, part.Name);
             }
         }
     }

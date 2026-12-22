@@ -39,7 +39,7 @@ internal static class Curve
         value <= 0 ? 0 : Clamp01(Math.Log2(value / baseline) / span);
 }
 
-/// <summary>Source: the Capacity and Speed specs. share × capacity (log-scaled) + (1 − share) × speed (against a reference MHz).</summary>
+/// <summary>Source: the Capacity and Speed specs. share × capacity (log-scaled, up to what is enough for the purpose) + (1 − share) × speed (against a reference MHz).</summary>
 public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
 {
     public Category Category => Category.Ram;
@@ -47,7 +47,8 @@ public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
     public double Score(Component component, Purpose purpose)
     {
         var s = settings.Ram;
-        double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), s.CapBaseGb, s.CapLogSpan);
+        double gb = Math.Min(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), s.EnoughGb[purpose]);
+        double cap = Curve.Log(gb, s.CapBaseGb, s.CapLogSpan);
         double speed = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Speed, 0) / s.ReferenceMhz);
         return s.CapacityShare * cap + (1 - s.CapacityShare) * speed;
     }
@@ -83,7 +84,7 @@ public sealed class CoolerScorer(ScoringSettings settings) : ICategoryScorer
 {
     public Category Category => Category.Cooler;
 
-    public double Score(Component component, Purpose purpose) => CoolerClass.Of(component, settings.Cooler) / 5.0;
+    public double Score(Component component, Purpose purpose) => (CoolerClass.Of(component, settings.Cooler) ?? 0) / 5.0;
 }
 
 /// <summary>Source: the MaxRam and RamSlots specs. share × max RAM (log-scaled) + (1 − share) × slots (against a full set).</summary>

@@ -34,7 +34,7 @@ public class PlausibilityTests
     [Fact]
     public void RuleTable_HasUniqueNames_ForEveryRule()
     {
-        Assert.Equal(12, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
+        Assert.Equal(13, Plausibility.Rules.Select(r => r.Name).Distinct().Count());
     }
 
     [Fact]
@@ -58,16 +58,39 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void MonotonicCpu_FlagsAWeakerPartAtAHigherBudget()
+    public void MonotonicCpu_ReportsAWeakerPart_OncePerFall()
     {
         var scorer = new FixedScorer(new() { ["A"] = 0.5, ["B"] = 0.7, ["C"] = 0.6 });
         var cpu = (string n) => Build(ComponentBuilder.New(Category.Cpu, n));
 
-        var findings = Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, cpu("A")), (4000m, cpu("B")), (5000m, cpu("C"))], scorer).ToList();
+        var findings = Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, cpu("A"), 0.1), (4000m, cpu("B"), 0.2), (5000m, cpu("C"), 0.3), (6000m, cpu("C"), 0.3)], scorer).ToList();
 
         var f = Assert.Single(findings);
-        Assert.Equal(("cpu_weaker_at_higher_budget", 5000m, "C"), (f.Rule, f.Budget, f.Part));
+        Assert.Equal(("cpu_weaker_at_higher_budget", Plausibility.Report, 5000m, "C"), (f.Rule, f.Status, f.Budget, f.Part));
         Assert.Contains("budget 4000: B", f.Detail);
+    }
+
+    [Fact]
+    public void WorseBuild_IsAViolation_AgainstTheBestCheaperBuild_NotOnlyTheStepBelow()
+    {
+        (decimal, BuildContext, double)[] builds = [(3000m, Build(), 0.7), (4000m, Build(), 0.6), (5000m, Build(), 0.65), (6000m, Build(), 0.7), (7000m, Build(), 0.8)];
+
+        var findings = Plausibility.Monotonic("multistart", Purpose.Gaming, builds, new FixedScorer(new())).ToList();
+
+        Assert.All(findings, f => Assert.Equal(("worse_build_at_higher_budget", Plausibility.Violation), (f.Rule, f.Status)));
+        Assert.Equal([4000m, 5000m], findings.Select(f => f.Budget));
+    }
+
+    [Fact]
+    public void WorseBuild_CountsFilledSlotsBeforeTheObjective()
+    {
+        var two = Build(Cpu(), Gpu());
+        var one = Build(Cpu());
+        var scorer = new FixedScorer(new() { [two.Cpu!.Name] = 0.5, [two.Gpu!.Name] = 0.5 });
+
+        var f = Assert.Single(Plausibility.Monotonic("multistart", Purpose.Gaming, [(3000m, two, 0.5), (4000m, one, 0.9)], scorer));
+        Assert.Equal(("worse_build_at_higher_budget", 4000m), (f.Rule, f.Budget));
+        Assert.Empty(Plausibility.Monotonic("multistart", Purpose.Gaming, [(3000m, one, 0.9), (4000m, two, 0.5)], scorer));
     }
 
     [Fact]
@@ -76,7 +99,8 @@ public class PlausibilityTests
         var scorer = new FixedScorer(new() { ["A"] = 0.5, ["B"] = 0.7 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
 
-        Assert.Empty(Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, gpu("A")), (4000m, Build()), (5000m, gpu("B"))], scorer));
+        Assert.DoesNotContain(Plausibility.Monotonic("exact", Purpose.Gaming, [(3000m, gpu("A"), 0.1), (4000m, Build(), 0.1), (5000m, gpu("B"), 0.2)], scorer),
+            f => f.Rule == "gpu_weaker_at_higher_budget");
     }
 
     [Fact]
@@ -85,7 +109,7 @@ public class PlausibilityTests
         var scorer = new FixedScorer(new() { ["A"] = 0.7, ["B"] = 0.5 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
 
-        var f = Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, [(5000m, gpu("B")), (3000m, gpu("A"))], scorer));
+        var f = Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, [(5000m, gpu("B"), 0.2), (3000m, gpu("A"), 0.1)], scorer));
         Assert.Equal("gpu_weaker_at_higher_budget", f.Rule);
     }
 
@@ -136,11 +160,23 @@ public class PlausibilityTests
     }
 
     [Fact]
-    public void RamShare_PassesAtAQuarter_FailsAbove_ForEveryPurpose()
+    public void RamShare_PassesAtAQuarter()
     {
         var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
-        Assert.Empty(Check(Build(Ram(32, 2, 1000), rest), Purpose.Office, 9000, "ram_share"));
-        Assert.Single(Check(Build(Ram(32, 2, 1500), rest), Purpose.Office, 9000, "ram_share"));
+        Assert.Empty(Check(Build(Ram(64, 2, 1000), rest), Purpose.Office, 9000, "ram_share"));
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming, 32, Plausibility.Report)]
+    [InlineData(Purpose.Gaming, 64, Plausibility.Violation)]
+    [InlineData(Purpose.Office, 32, Plausibility.Report)]
+    [InlineData(Purpose.Office, 64, Plausibility.Violation)]
+    [InlineData(Purpose.Work, 64, Plausibility.Report)]
+    [InlineData(Purpose.Work, 128, Plausibility.Violation)]
+    public void RamShare_AboveAQuarter_IsAViolationOnlyForAKitAboveEnough(Purpose purpose, int gb, string status)
+    {
+        var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
+        Assert.Equal(status, Assert.Single(Check(Build(Ram(gb, 2, 1500), rest), purpose, 9000, "ram_share")).Status);
     }
 
     [Fact]
@@ -235,7 +271,7 @@ public class PlausibilityTests
         Assert.Equal(expected, Plausibility.CoolerClass(Air(height)));
 
     [Theory]
-    [InlineData(120, 0)]
+    [InlineData(120, 3)]
     [InlineData(240, 4)]
     [InlineData(280, 4)]
     [InlineData(360, 5)]
@@ -265,14 +301,16 @@ public class PlausibilityTests
     public void ShareRules_AreSkipped_OnAnIncompleteBuild()
     {
         var rest = ComponentBuilder.New(Category.Case, "Case").Price(3000);
-        var build = Build(Cpu(price: 1000), Gpu(1000), Ram(32, 2, 1500), rest);
+        var build = Build(Cpu(price: 1000), Gpu(1000), Ram(64, 2, 3000), rest);
 
         var findings = Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus, complete: false).Select(f => f.Rule).ToList();
 
         Assert.DoesNotContain("gaming_cpu_gpu_share", findings);
         Assert.DoesNotContain("ram_share", findings);
         Assert.Contains("unspent_budget", findings);
-        Assert.Contains("gaming_cpu_gpu_share", Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus).Select(f => f.Rule));
+        var whenComplete = Plausibility.Check(build, Purpose.Gaming, 9000, Compat, CatalogPsus).Select(f => f.Rule).ToList();
+        Assert.Contains("gaming_cpu_gpu_share", whenComplete);
+        Assert.Contains("ram_share", whenComplete);
     }
 
     [Fact]
@@ -280,7 +318,7 @@ public class PlausibilityTests
     {
         var scorer = new FixedScorer(new() { ["A"] = 0.7, ["B"] = 0.5 });
         var gpu = (string n) => Build(ComponentBuilder.New(Category.Gpu, n));
-        (decimal, BuildContext)[] builds = [(3000m, gpu("A")), (5000m, gpu("B"))];
+        (decimal, BuildContext, double)[] builds = [(3000m, gpu("A"), 0.1), (5000m, gpu("B"), 0.2)];
 
         Assert.Equal("false", Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, builds, scorer, new HashSet<decimal> { 3000m })).RefProven);
         Assert.Equal("true", Assert.Single(Plausibility.Monotonic("exact", Purpose.Work, builds, scorer, new HashSet<decimal>())).RefProven);
