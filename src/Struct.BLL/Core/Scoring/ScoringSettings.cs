@@ -1,3 +1,6 @@
+using Struct.BLL.Core.Specs;
+using Struct.DAL.Models;
+
 namespace Struct.BLL.Core.Scoring;
 
 public record ScoringSettings
@@ -34,7 +37,8 @@ public record ScoringSettings
 }
 
 /// <summary>cap = log2(min(GB, EnoughGb) / CapBaseGb) / CapLogSpan, speed = MHz / ReferenceMhz, both capped to 0..1.
-/// The scale does not end at EnoughGb: each doubling of RAM is worth the same for every purpose, and the purpose only sets where it stops.</summary>
+/// cap deliberately does not reach 1 at EnoughGb: up to there each doubling adds 1 / CapLogSpan to cap for every purpose (the slot weight
+/// then differs); ending the scale at EnoughGb makes a doubling worth more and gave weaker GPUs.</summary>
 public record RamScoringSettings
 {
     public double CapacityShare { get; init; }
@@ -48,10 +52,14 @@ public record RamScoringSettings
     {
         ScoringSettings.Share(CapacityShare, "Ram:CapacityShare");
         ScoringSettings.Positive(CapBaseGb, "Ram:CapBaseGb");
-        foreach (var purpose in Enum.GetValues<Purpose>())
-            if (!(EnoughGb.GetValueOrDefault(purpose) > CapBaseGb))
-                throw new InvalidOperationException($"Engine:Scoring needs Ram:EnoughGb:{purpose} above Ram:CapBaseGb ({CapBaseGb}), got {EnoughGb.GetValueOrDefault(purpose)}.");
         ScoringSettings.Positive(CapLogSpan, "Ram:CapLogSpan");
+        double fullGb = CapBaseGb * Math.Pow(2, CapLogSpan);
+        foreach (var purpose in Enum.GetValues<Purpose>())
+        {
+            double enough = EnoughGb.GetValueOrDefault(purpose);
+            if (!(enough > CapBaseGb && enough <= fullGb))
+                throw new InvalidOperationException($"Engine:Scoring needs Ram:EnoughGb:{purpose} above Ram:CapBaseGb ({CapBaseGb}) and at most {fullGb}, got {enough}.");
+        }
         ScoringSettings.Positive(ReferenceMhz, "Ram:ReferenceMhz");
     }
 }
@@ -64,6 +72,16 @@ public record StorageScoringSettings
     public Dictionary<string, double> InterfaceBandwidthGBps { get; init; } = new();
     public double CapBaseGb { get; init; }
     public double CapLogSpan { get; init; }
+
+    /// <summary>An HDD has the HDD bandwidth, whatever its interface says; null for a missing or unknown interface.</summary>
+    public double? BandwidthGBps(Component part)
+    {
+        if (SpecReader.GetString(part.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true)
+            return HddBandwidthGBps;
+        var name = SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim();
+        return InterfaceBandwidthGBps.Where(i => i.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(i => (double?)i.Value).FirstOrDefault();
+    }
 
     internal void Validate()
     {

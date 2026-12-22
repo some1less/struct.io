@@ -85,6 +85,21 @@ public class PinnedRecommendationTests
     }
 
     [Fact]
+    public async Task PinnedGpuPassMarkDoesNotKnow_DoesNotPullTheCpuDown()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        var gpu = ComponentBuilder.New(Category.Gpu, "Unmatched GPU").Price(1000).Spec("TDP", "200").Spec("Length", "240");
+        var slowCpu = ComponentBuilder.New(Category.Cpu, "Slow CPU").Price(500)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65").Spec("BoostClock", "1");
+        catalog.AddRange([gpu, slowCpu]);
+
+        var result = await Engines.Recommendation(catalog).GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [9] });
+
+        Assert.Equal("AMD Ryzen 7 7800X3D", result.Slots.Single(s => s.Category == "Cpu").Recommendations[0].Component.Name);
+    }
+
+    [Fact]
     public async Task CandidateWithNaNBenchmark_DoesNotHangTheSearch()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();

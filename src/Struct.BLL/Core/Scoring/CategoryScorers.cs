@@ -61,7 +61,6 @@ public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
 public sealed class StorageScorer(Category category, ScoringSettings settings) : ICategoryScorer
 {
     private readonly StorageScoringSettings _s = settings.Storage;
-    private readonly Dictionary<string, double> _bandwidths = new(settings.Storage.InterfaceBandwidthGBps, StringComparer.OrdinalIgnoreCase);
     private readonly double _speedSpan = Math.Log2(settings.Storage.InterfaceBandwidthGBps.Values.Max() / settings.Storage.HddBandwidthGBps);
 
     public Category Category => category;
@@ -69,9 +68,7 @@ public sealed class StorageScorer(Category category, ScoringSettings settings) :
     public double Score(Component component, Purpose purpose)
     {
         double hdd = _s.HddBandwidthGBps;
-        bool isHdd = SpecReader.GetString(component.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true;
-        double bandwidth = isHdd ? hdd
-            : SpecReader.GetString(component.TechnicalSpecs, Spec.Interface) is { } name && _bandwidths.TryGetValue(name.Trim(), out var bw) ? bw : 0;
+        double bandwidth = _s.BandwidthGBps(component) ?? 0;
         double speed = Curve.Log(bandwidth, hdd, _speedSpan);
         double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), _s.CapBaseGb, _s.CapLogSpan);
         double share = _s.SpeedShare[purpose];

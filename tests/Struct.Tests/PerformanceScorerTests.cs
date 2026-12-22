@@ -226,13 +226,17 @@ public class PerformanceScorerTests
     [InlineData(Purpose.Gaming)]
     [InlineData(Purpose.Work)]
     [InlineData(Purpose.Office)]
-    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsNotAboveTheBase(Purpose purpose)
+    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsOutsideTheCapScale(Purpose purpose)
     {
         var ram = TestConfig.Scoring.Ram;
-        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2 })
+        var fullGb = ram.CapBaseGb * Math.Pow(2, ram.CapLogSpan);
+        ScoringSettings With(double gb) =>
+            TestConfig.Scoring with { Ram = ram with { EnoughGb = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb } } };
+
+        With(fullGb).Validated();
+        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2, fullGb + 1 })
         {
-            var enough = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb };
-            var broken = TestConfig.Scoring with { Ram = ram with { EnoughGb = enough } };
+            var broken = With(gb);
 
             var error = Assert.Throws<InvalidOperationException>(() => broken.Validated());
 
@@ -297,6 +301,11 @@ public class PerformanceScorerTests
         var part = category == Category.Ram ? Kit("32", "6000") : Part(category);
         Assert.Equal(expected, scorer.SourceOf(part, purpose));
     }
+
+    // PassMark knows a CPU only with both marks, so one mark is no match, even for the purpose that reads that mark.
+    [Fact]
+    public void SourceOf_ACpuWithOnlyOneMark_IsNone() =>
+        Assert.Equal(ScoreSource.None, Scorer(new() { [BenchmarkMetric.CpuMultiThread] = 0.5 }).SourceOf(Part(Category.Cpu), Purpose.Work));
 
     [Fact]
     public void SourceOf_WithoutPassMarkMatch_IsNone() =>

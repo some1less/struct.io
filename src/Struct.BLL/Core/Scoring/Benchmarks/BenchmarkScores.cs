@@ -14,7 +14,7 @@ namespace Struct.BLL.Core.Scoring.Benchmarks;
 public partial class BenchmarkScores : IBenchmarkProvider
 {
 
-    private readonly ConcurrentDictionary<(BenchmarkMetric, string, string?, string?), double?> _marks = new();
+    private readonly ConcurrentDictionary<(BenchmarkMetric Metric, string Query), double?> _marks = new();
     private readonly Dictionary<string, double> _cpu;
     private readonly Dictionary<string, double> _cpuSingle;
     private readonly Dictionary<string, double> _gpu;
@@ -99,15 +99,7 @@ public partial class BenchmarkScores : IBenchmarkProvider
 
     public double? Ratio(Component component, BenchmarkMetric metric)
     {
-        // Keyed by everything a match reads, so an edited part is looked up again.
-        var key = (metric, component.Name,
-            component.TechnicalSpecs?.GetValueOrDefault(Spec.Chipset), component.TechnicalSpecs?.GetValueOrDefault(Spec.Vram));
-        var mark = _marks.GetOrAdd(key, _ => metric switch
-        {
-            BenchmarkMetric.CpuMultiThread => MatchMark(_cpu, _cpuKeys, component.Name),
-            BenchmarkMetric.CpuSingleThread => MatchMark(_cpuSingle, _cpuSingleKeys, component.Name),
-            _ => GpuMark(component)
-        });
+        var mark = metric == BenchmarkMetric.Gpu ? GpuMark(component) : Mark(metric, component.Name);
         var reference = metric switch
         {
             BenchmarkMetric.CpuMultiThread => _cpuReference ?? Max(_cpu),
@@ -117,6 +109,13 @@ public partial class BenchmarkScores : IBenchmarkProvider
         // A part above the reference caps at 1: the scale stays fixed until the reference is moved on purpose.
         return mark.HasValue && reference > 0 ? Math.Min(mark.Value / reference, 1.0) : null;
     }
+
+    private double? Mark(BenchmarkMetric metric, string query) => _marks.GetOrAdd((metric, query), key => key.Metric switch
+    {
+        BenchmarkMetric.CpuMultiThread => MatchMark(_cpu, _cpuKeys, key.Query),
+        BenchmarkMetric.CpuSingleThread => MatchMark(_cpuSingle, _cpuSingleKeys, key.Query),
+        _ => MatchMark(_gpu, _gpuKeys, key.Query)
+    });
 
     private static double Max(Dictionary<string, double> map) => map.Count == 0 ? 0 : map.Values.Max();
 
@@ -129,13 +128,13 @@ public partial class BenchmarkScores : IBenchmarkProvider
             // PassMark lists the same chip per VRAM size (RTX 3050 6GB vs 8GB), so the size decides first.
             if (c.TechnicalSpecs.TryGetValue(Spec.Vram, out var vram) && int.TryParse(vram, out var gb))
             {
-                var byVram = MatchMark(_gpu, _gpuKeys, $"{chip} {gb}GB");
+                var byVram = Mark(BenchmarkMetric.Gpu, $"{chip} {gb}GB");
                 if (byVram.HasValue) return byVram;
             }
-            var bySpec = MatchMark(_gpu, _gpuKeys, chip);
+            var bySpec = Mark(BenchmarkMetric.Gpu, chip);
             if (bySpec.HasValue) return bySpec;
         }
-        return MatchMark(_gpu, _gpuKeys, ExtractGpuChip(c.Name));
+        return Mark(BenchmarkMetric.Gpu, ExtractGpuChip(c.Name));
     }
 
     /// <summary>
@@ -157,8 +156,10 @@ public partial class BenchmarkScores : IBenchmarkProvider
     }
 
     /// <summary>Loads the two PassMark CSVs from a folder, under the names scraper/fetch_benchmarks.py writes.</summary>
-    public static BenchmarkScores FromDirectory(string directory) => FromCsvFiles(
-        Path.Combine(directory, "CPU_benchmark_v4.csv"), Path.Combine(directory, "GPU_benchmarks_v7.csv"));
+    public static BenchmarkScores FromDirectory(string directory) =>
+        FromCsvFiles(Path.Combine(directory, CpuFile), Path.Combine(directory, GpuFile));
+
+    public const string CpuFile = "CPU_benchmark_v4.csv", GpuFile = "GPU_benchmarks_v7.csv";
 
     /// <summary>Loads the two PassMark CSVs (cpuName,cpuMark,threadMark / gpuName,G3Dmark).</summary>
     public static BenchmarkScores FromCsvFiles(string cpuCsvPath, string gpuCsvPath)
@@ -174,19 +175,13 @@ public partial class BenchmarkScores : IBenchmarkProvider
     private static Dictionary<string, double> ReadCsv(string path, string nameColumn, string markColumn)
     {
         var result = new Dictionary<string, double>();
-        var lines = File.Exists(path) ? File.ReadLines(path) : [];
-        int nameIdx = -1, markIdx = -1;
+        var lines = File.Exists(path) ? File.ReadAllLines(path) : [];
+        var columns = SplitCsv(lines.FirstOrDefault()?.TrimStart('\uFEFF') ?? "");
+        int nameIdx = Array.FindIndex(columns, h => h.Equals(nameColumn, StringComparison.OrdinalIgnoreCase));
+        int markIdx = Array.FindIndex(columns, h => h.Equals(markColumn, StringComparison.OrdinalIgnoreCase));
 
-        foreach (var line in lines)
+        foreach (var line in nameIdx < 0 || markIdx < 0 ? [] : lines.Skip(1))
         {
-            if (nameIdx < 0)
-            {
-                var columns = SplitCsv(line.TrimStart('\uFEFF'));
-                nameIdx = Array.FindIndex(columns, h => h.Equals(nameColumn, StringComparison.OrdinalIgnoreCase));
-                markIdx = Array.FindIndex(columns, h => h.Equals(markColumn, StringComparison.OrdinalIgnoreCase));
-                if (nameIdx < 0 || markIdx < 0) break;
-                continue;
-            }
             var fields = SplitCsv(line);
             if (fields.Length <= Math.Max(nameIdx, markIdx)) continue;
             if (double.TryParse(fields[markIdx], NumberStyles.Any, CultureInfo.InvariantCulture, out var mark) && mark > 0)
@@ -197,7 +192,8 @@ public partial class BenchmarkScores : IBenchmarkProvider
             throw new InvalidDataException(
                 $"PassMark table '{Path.GetFullPath(path)}' is missing or has no usable '{markColumn}' rows. " +
                 "The data is not in the repository because PassMark's terms do not allow publishing it. " +
-                "Create it with scraper/fetch_benchmarks.py, or point Seeding:BenchmarksPath at a folder that has it.");
+                "Create it with scraper/fetch_benchmarks.py, which writes data/benchmarks/; " +
+                "the API can read another folder through Seeding:BenchmarksPath.");
         return result;
     }
 

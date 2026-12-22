@@ -74,16 +74,9 @@ public class DatabaseSeeder
 
     private void WarnUnknownInterfaces(IEnumerable<Component> components, StorageScoringSettings storage)
     {
-        var known = storage.InterfaceBandwidthGBps.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var part in components.Where(c => c.Category is Category.Ssd or Category.Hdd))
-        {
-            // An HDD is scored at the HDD bandwidth, whatever its interface says.
-            if (SpecReader.GetString(part.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true)
-                continue;
-            var name = SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim();
-            if (name == null || !known.Contains(name))
-                _logger.LogWarning("Unknown storage interface '{Interface}' for {Name}; it scores like a hard disk.", name, part.Name);
-        }
+        foreach (var part in components.Where(c => c.Category is Category.Ssd or Category.Hdd && storage.BandwidthGBps(c) == null))
+            _logger.LogWarning("Unknown storage interface '{Interface}' for {Name}; it scores like a hard disk.",
+                SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim(), part.Name);
     }
 
     public List<Component> ParseCatalog(string json)

@@ -6,6 +6,7 @@ namespace Struct.BLL.Core.Scoring;
 /// <summary>Hands each component to the scorer of its category. Only the PSU has no scorer and scores 0.</summary>
 public class PerformanceScorer : IPerformanceScorer
 {
+    private readonly IBenchmarkProvider _benchmarks;
     private readonly Dictionary<Category, ICategoryScorer> _scorers;
 
     public PerformanceScorer(IBenchmarkProvider benchmarks, ScoringSettings settings)
@@ -17,6 +18,7 @@ public class PerformanceScorer : IPerformanceScorer
             new MotherboardScorer(settings), new CaseScorer(settings)
         ];
         _scorers = scorers.ToDictionary(s => s.Category);
+        _benchmarks = benchmarks;
     }
 
     public double CalculateScore(Component component, Purpose purpose = Purpose.Gaming)
@@ -26,10 +28,9 @@ public class PerformanceScorer : IPerformanceScorer
         return _scorers.TryGetValue(component.Category, out var scorer) ? scorer.Score(component, purpose) : 0.0;
     }
 
-    // CPU and GPU scores are PassMark ratios (0 means no match, and no score); other scored categories come from specs.
     public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) =>
         component.Category is Category.Cpu or Category.Gpu
-            ? CalculateScore(component, purpose) > 0 ? ScoreSource.Benchmark : ScoreSource.None
+            ? _benchmarks.Matches(component) ? ScoreSource.Benchmark : ScoreSource.None
             : _scorers.ContainsKey(component.Category) ? ScoreSource.Heuristic : ScoreSource.None;
 
     /// <summary>
