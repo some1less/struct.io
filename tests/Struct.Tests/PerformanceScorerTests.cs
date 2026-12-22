@@ -222,6 +222,24 @@ public class PerformanceScorerTests
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { EnoughGb = new() { [Purpose.Gaming] = 32 } } }).Validated());
     }
 
+    [Theory]
+    [InlineData(Purpose.Gaming)]
+    [InlineData(Purpose.Work)]
+    [InlineData(Purpose.Office)]
+    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsNotAboveTheBase(Purpose purpose)
+    {
+        var ram = TestConfig.Scoring.Ram;
+        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2 })
+        {
+            var enough = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb };
+            var broken = TestConfig.Scoring with { Ram = ram with { EnoughGb = enough } };
+
+            var error = Assert.Throws<InvalidOperationException>(() => broken.Validated());
+
+            Assert.Contains($"Ram:EnoughGb:{purpose} above Ram:CapBaseGb", error.Message);
+        }
+    }
+
     [Fact]
     public void ShippedScoringSettings_BindWithDictionaries_AndPassValidation()
     {

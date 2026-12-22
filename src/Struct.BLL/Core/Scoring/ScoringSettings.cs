@@ -33,7 +33,8 @@ public record ScoringSettings
     }
 }
 
-/// <summary>cap = log2(min(GB, EnoughGb) / CapBaseGb) / CapLogSpan, speed = MHz / ReferenceMhz, both capped to 0..1.</summary>
+/// <summary>cap = log2(min(GB, EnoughGb) / CapBaseGb) / CapLogSpan, speed = MHz / ReferenceMhz, both capped to 0..1.
+/// The scale does not end at EnoughGb: each doubling of RAM is worth the same for every purpose, and the purpose only sets where it stops.</summary>
 public record RamScoringSettings
 {
     public double CapacityShare { get; init; }
@@ -46,9 +47,10 @@ public record RamScoringSettings
     internal void Validate()
     {
         ScoringSettings.Share(CapacityShare, "Ram:CapacityShare");
-        foreach (var purpose in Enum.GetValues<Purpose>())
-            ScoringSettings.Positive(EnoughGb.GetValueOrDefault(purpose), $"Ram:EnoughGb:{purpose}");
         ScoringSettings.Positive(CapBaseGb, "Ram:CapBaseGb");
+        foreach (var purpose in Enum.GetValues<Purpose>())
+            if (!(EnoughGb.GetValueOrDefault(purpose) > CapBaseGb))
+                throw new InvalidOperationException($"Engine:Scoring needs Ram:EnoughGb:{purpose} above Ram:CapBaseGb ({CapBaseGb}), got {EnoughGb.GetValueOrDefault(purpose)}.");
         ScoringSettings.Positive(CapLogSpan, "Ram:CapLogSpan");
         ScoringSettings.Positive(ReferenceMhz, "Ram:ReferenceMhz");
     }
