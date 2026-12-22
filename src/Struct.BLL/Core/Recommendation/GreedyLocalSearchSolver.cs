@@ -68,7 +68,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
     // An upgrade the leftover cannot pay, together with a cheaper part in another slot.
     // shortcut: each side keeps only the parts that beat every cheaper one alone against the current build, so a pair that
     // fits or gains only together is missed (a longer GPU with a bigger, cheaper case); score the pairs if that costs builds.
-    // "> left" is not redundant: an affordable but oversized PSU would otherwise hide a pricier one.
+    // "> left" only saves work: an affordable improvement would already have been a single move.
     private IEnumerable<Component[]> ExchangeMoves(BuildProblem problem, BuildContext build)
     {
         var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c) && build[c] != null).ToList();
@@ -112,8 +112,8 @@ public class GreedyLocalSearchSolver : IBuildSolver
         decimal total = build.Components.Sum(c => c.Price);
         (int Filled, int Free, double Gain) bestRank = default, keptRank = default;
         Component[]? best = null, kept = null;
-        // Not a lower bound of Reserve, which counts 0 for a slot with no compatible part: a move can fail here and still keep
-        // the reserve. Kept for speed: Reserve alone made the solver much slower and changed no build on the real catalog.
+        // A move must pass both tests. This cheap one is for speed and is not a lower bound of Reserve: it also prices a slot
+        // with no compatible part, which Reserve counts as 0.
         var cheapest = keepReserve
             ? problem.Profile.Sequence.ToDictionary(c => c, c => problem.Candidates[c].Select(p => p.Price).DefaultIfEmpty(0).Min())
             : null;
