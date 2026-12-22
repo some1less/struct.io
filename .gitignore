@@ -242,3 +242,7 @@ scraper/.apify_token
 
 # Hand-curated catalog: kept local, the repo is public.
 /data/
+
+# PassMark tables: their terms forbid publishing them. They live in data/benchmarks.
+src/Struct.API/Extensions/Seeding/benchmarks/CPU_benchmark_v4.csv
+src/Struct.API/Extensions/Seeding/benchmarks/GPU_benchmarks_v7.csv

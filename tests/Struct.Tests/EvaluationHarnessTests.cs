@@ -93,7 +93,7 @@ public class EvaluationHarnessTests
     public void CiFixture_GivesTheLiveSolverAFullBuild_AtTheSmokeAndE2eBudgets()
     {
         // smoke.sh asks for 5000 and 12000 zł per purpose; the e2e test opens Gaming at 9000 zł
-        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture);
+        var harness = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture, CiBenchmarks);
 
         var live = harness.Grid([5000m, 9000m, 12000m]).Where(r => r.Solver == "multistart").ToList();
 
@@ -112,13 +112,17 @@ public class EvaluationHarnessTests
     }
 
     private const string CiFixture = "tests/fixtures/clean_database.json";
+    private const string CiBenchmarks = "tests/fixtures/benchmarks";
 
     [Fact]
     public void FromRepo_LoadsTheCiFixture_ThroughTheSeederPipeline()
     {
-        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture).Catalog;
+        var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture, CiBenchmarks).Catalog;
 
         Assert.Equal(Enum.GetValues<Category>().Length, catalog.Select(c => c.Category).Distinct().Count());
+        // The harness drops parts with no mark, so these counts fail when the fixture tables lag behind the catalog.
+        Assert.Equal(4, catalog.Count(c => c.Category == Category.Cpu));
+        Assert.Equal(5, catalog.Count(c => c.Category == Category.Gpu));
     }
 
     [Fact]

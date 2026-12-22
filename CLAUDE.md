@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Struct is a PJATK engineering-thesis project: an ASP.NET Core (.NET 9) Web API that recommends complete, compatible PC builds for a given budget and purpose. The **recommendation engine is the agreed core feature** — algorithm quality and its defensibility matter more than breadth of features. The component catalog is a hand-curated `data/catalog.xlsx` (local only, not in git), converted to JSON by `scraper/excel_to_catalog.py`; a C# seeder loads it into Postgres.
+Struct is a PJATK engineering-thesis project: an ASP.NET Core (.NET 9) Web API that recommends complete, compatible PC builds for a given budget and purpose. The **recommendation engine is the agreed core feature** — algorithm quality and its defensibility matter more than breadth of features. The component catalog is a hand-curated `data/catalog.xlsx` (local only, not in git), converted to JSON by `scraper/excel_to_catalog.py`; a C# seeder loads it into Postgres. CPU and GPU scores come from PassMark tables in `data/benchmarks/` (local only, never commit them).
 
 ## Commands
 
@@ -29,6 +29,9 @@ npm run test:e2e
 # Catalog: xlsx -> seed JSON, and its tests (from scraper/; requirements.txt is uv-locked with hashes from requirements.in)
 python excel_to_catalog.py --snapshot-date YYYY-MM-DD      # data/catalog.xlsx -> data/clean_database.json
 pytest
+
+# PassMark tables -> data/benchmarks (from scraper/); needed to run the API and the harness
+python fetch_benchmarks.py
 
 # Evaluation harness: greedy vs greedy+LS vs multi-start vs exact grid + TopK/λ sweeps + plausibility pass → data/eval/runs/<time>/ (gitignored)
 dotnet run -c Release --project tools/Struct.Evaluation [path/to/clean_database.json] [output/dir]
@@ -69,6 +72,8 @@ Classic 3-layer split, each a separate project referenced one direction only (`A
 ### Component catalog flow
 
 The catalog comes from x-kom.pl: `scraper/fetch_xkom.py` crawls it into `data/xkom_raw/*.jsonl`, and `scraper/xkom_to_catalog.py` maps that onto `data/catalog.xlsx` (one sheet per category, PLN prices; the previous workbook is kept once as `data/catalog.pcpp.xlsx`), which can still be edited by hand. **`data/` is gitignored on purpose: the repo is public and the dataset is the author's own work — never commit it or anything generated from it.** `scraper/excel_to_catalog.py` validates it and writes `data/clean_database.json` (`--snapshot-date` = the day prices were collected). The old PCPartPicker/Apify scrapers sit in `scraper/legacy/` for provenance only. At API startup, `Program.cs` runs `DatabaseSeeder.SeedFromDirectoryAsync` against `Seeding:CatalogPath` (default `data/clean_database.json`; `docker compose` mounts `./data`, CI mounts `tests/fixtures/`, a small synthetic catalog with invented prices). The seeder dispatches each row to a per-category `IComponentParser` (`Parsers/`) that copies the present `TechnicalSpecs` keys the engines read (a missing spec stays missing, never `"0"`), and keeps only rows with a real `PricePln` (no price estimation). **Seeding only runs into an empty `Components` table** — it must never delete existing components (saved builds reference them). So a new catalog reaches an existing Docker setup only after the DB volume is recreated (`docker compose down -v`, which also drops saved builds). Startup fails loudly when the catalog file is missing or yields no usable rows.
+
+**PassMark tables** (`CPU_benchmark_v4.csv`, `GPU_benchmarks_v7.csv`) are not in git: PassMark's terms do not allow publishing them without permission. `scraper/fetch_benchmarks.py` writes them to `data/benchmarks/`; the API and the harness read them from `Seeding:BenchmarksPath` (default `../../data/benchmarks`) and fail at startup when a file is missing or has no usable rows. `docker compose` reads `benchmarks/` inside the mounted catalog folder, so CI gets the invented marks in `tests/fixtures/benchmarks/`.
 
 ## Conventions
 

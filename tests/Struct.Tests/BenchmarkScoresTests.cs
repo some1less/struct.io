@@ -25,10 +25,10 @@ public class BenchmarkScoresTests
     {
         var cpuMarks = new Dictionary<string, double>
         {
-            ["AMD Ryzen 9 5950X"] = 46000,
-            ["Intel Core i5-10400 @ 2.90GHz"] = 12000
+            ["AMD Ryzen 9 5950X"] = 4000,
+            ["Intel Core i5-10400 @ 2.90GHz"] = 1000
         };
-        var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 2080 SUPER"] = 18000 };
+        var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 2080 SUPER"] = 2000 };
         var bench = new BenchmarkScores(cpuMarks, gpuMarks, cpuMarks);
 
         var strong = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
@@ -37,7 +37,7 @@ public class BenchmarkScoresTests
         var unmatched = ComponentBuilder.New(Category.Cpu, "Some Exotic CPU").Build();
 
         Assert.Equal(1.0, bench.Ratio(strong, BenchmarkMetric.CpuMultiThread)!.Value, 6);
-        Assert.Equal(12000.0 / 46000.0, bench.Ratio(weak, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+        Assert.Equal(1000.0 / 4000.0, bench.Ratio(weak, BenchmarkMetric.CpuMultiThread)!.Value, 6);
         Assert.Equal(1.0, bench.Ratio(gpu, BenchmarkMetric.Gpu)!.Value, 6);
         Assert.Null(bench.Ratio(unmatched, BenchmarkMetric.CpuMultiThread));
         Assert.Equal(["Some Exotic CPU"], bench.Unmatched([strong, weak, gpu, unmatched]));
@@ -73,17 +73,42 @@ public class BenchmarkScoresTests
             var cpuCsv = Path.Combine(dir, "cpu.csv");
             var gpuCsv = Path.Combine(dir, "gpu.csv");
             // The reference parts are in the snapshot but not in the catalog: ratios divide by them, not by the catalog best.
-            File.WriteAllText(cpuCsv, "cpuName,cpuMark,threadMark\nAMD Ryzen 9 5950X,46000,3000\nIntel Core i5-10400,12000,4000\n" +
-                "AMD Ryzen Threadripper PRO 9995WX,92000,2500\nIntel Core Ultra 9 285K,60000,5000\n");
-            File.WriteAllText(gpuCsv, "gpuName,G3Dmark\nGeForce RTX 5090,40000\n");
+            File.WriteAllText(cpuCsv, "cpuName,cpuMark,threadMark\nAMD Ryzen 9 5950X,400,300\nIntel Core i5-10400,100,400\n" +
+                "AMD Ryzen Threadripper PRO 9995WX,800,200\nIntel Core Ultra 9 285K,600,500\n");
+            File.WriteAllText(gpuCsv, "gpuName,G3Dmark\nGeForce RTX 5090,400\n");
             var manyCores = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
             var fastCore = ComponentBuilder.New(Category.Cpu, "Intel Core i5-10400").Build();
 
             var bench = BenchmarkScores.FromCsvFiles(cpuCsv, gpuCsv);
 
-            Assert.Equal(46000.0 / 92000.0, bench.Ratio(manyCores, BenchmarkMetric.CpuMultiThread)!.Value, 6);
-            Assert.Equal(3000.0 / 5000.0, bench.Ratio(manyCores, BenchmarkMetric.CpuSingleThread)!.Value, 6);
-            Assert.Equal(4000.0 / 5000.0, bench.Ratio(fastCore, BenchmarkMetric.CpuSingleThread)!.Value, 6);
+            Assert.Equal(400.0 / 800.0, bench.Ratio(manyCores, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+            Assert.Equal(300.0 / 500.0, bench.Ratio(manyCores, BenchmarkMetric.CpuSingleThread)!.Value, 6);
+            Assert.Equal(400.0 / 500.0, bench.Ratio(fastCore, BenchmarkMetric.CpuSingleThread)!.Value, 6);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]                                   // no file
+    [InlineData("")]                                     // empty file
+    [InlineData("cpuName,cpuMark,threadMark\n")]         // header only
+    [InlineData("name,mark\nAMD Ryzen 9 5950X,400\n")]   // wrong columns
+    [InlineData("cpuName,cpuMark,threadMark\nX,NA,\n")]  // no positive mark
+    public void FromDirectory_FailsLoudly_NamingTheFileAndTheFix_WhenATableIsUnusable(string? content)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            if (content != null) File.WriteAllText(Path.Combine(dir, "CPU_benchmark_v4.csv"), content);
+
+            var error = Assert.Throws<InvalidDataException>(() => BenchmarkScores.FromDirectory(dir));
+
+            Assert.Contains("CPU_benchmark_v4.csv", error.Message);
+            Assert.Contains("PassMark's terms", error.Message);
+            Assert.Contains("scraper/fetch_benchmarks.py", error.Message);
         }
         finally
         {
@@ -97,8 +122,8 @@ public class BenchmarkScoresTests
         // The SPECIFIC model must win (7800X3D, not the shorter 7700X).
         var cpuMarks = new Dictionary<string, double>
         {
-            ["AMD Ryzen 7 7800X3D"] = 35000,
-            ["AMD Ryzen 7 7700X"] = 30000
+            ["AMD Ryzen 7 7800X3D"] = 200,
+            ["AMD Ryzen 7 7700X"] = 100
         };
         var bench = new BenchmarkScores(cpuMarks, new Dictionary<string, double>());
 
@@ -106,7 +131,7 @@ public class BenchmarkScoresTests
         var x = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 7 7700X 4.5 GHz 8-Core Processor").Build();
 
         Assert.Equal(1.0, bench.Ratio(x3d, BenchmarkMetric.CpuMultiThread)!.Value, 6);
-        Assert.Equal(30000.0 / 35000.0, bench.Ratio(x, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+        Assert.Equal(100.0 / 200.0, bench.Ratio(x, BenchmarkMetric.CpuMultiThread)!.Value, 6);
     }
 
     [Theory]
@@ -129,7 +154,7 @@ public class BenchmarkScoresTests
     [Fact]
     public void Ratio_MatchesGpu_ByChipsetSpec_WhenNameHasNoParentheses()
     {
-        var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 4070 SUPER"] = 27000 };
+        var gpuMarks = new Dictionary<string, double> { ["GeForce RTX 4070 SUPER"] = 100 };
         var bench = new BenchmarkScores(new Dictionary<string, double>(), gpuMarks);
 
         var gpu = ComponentBuilder.New(Category.Gpu, "Gigabyte WINDFORCE OC GeForce RTX 4070 SUPER 12 GB")
@@ -139,14 +164,14 @@ public class BenchmarkScoresTests
     }
 
     [Theory]
-    [InlineData("6", 10000.0 / 12000.0)]
+    [InlineData("6", 100.0 / 200.0)]
     [InlineData("8", 1.0)]
     public void Ratio_MatchesGpu_ByVram_WhenPassMarkListsTheChipPerSize(string vram, double expected)
     {
         var gpuMarks = new Dictionary<string, double>
         {
-            ["GeForce RTX 3050 6GB"] = 10000,
-            ["GeForce RTX 3050 8GB"] = 12000
+            ["GeForce RTX 3050 6GB"] = 100,
+            ["GeForce RTX 3050 8GB"] = 200
         };
         var bench = new BenchmarkScores(new Dictionary<string, double>(), gpuMarks);
 

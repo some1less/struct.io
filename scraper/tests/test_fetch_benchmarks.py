@@ -22,8 +22,8 @@ class FakeOpener:
 
 
 def test_parse_mark_reads_thousands_separators_and_rejects_junk():
-    assert fb.parse_mark("68,507") == 68507
-    assert fb.parse_mark(4420.0) == 4420
+    assert fb.parse_mark("12,345") == 12345
+    assert fb.parse_mark(1000.0) == 1000
     assert fb.parse_mark("NA") is None
     assert fb.parse_mark(None) is None
     assert fb.parse_mark("0") is None
@@ -31,7 +31,7 @@ def test_parse_mark_reads_thousands_separators_and_rejects_junk():
 
 def test_fetch_cpu_writes_cpu_mark_and_thread_mark(monkeypatch, tmp_path):
     rows = [
-        {"name": " AMD Ryzen 7 9800X3D ", "cpumark": "39,910", "thread": "4,420"},
+        {"name": " AMD Ryzen 7 9800X3D ", "cpumark": "20,000", "thread": "2,000"},
         {"name": "Old CPU", "cpumark": "1,000", "thread": "NA"},
         {"name": "No Mark CPU", "cpumark": "NA", "thread": "3,000"},
         {"name": "", "cpumark": "5,000", "thread": "2,000"},
@@ -43,7 +43,7 @@ def test_fetch_cpu_writes_cpu_mark_and_thread_mark(monkeypatch, tmp_path):
     with open(tmp_path / "CPU_benchmark_v4.csv", newline="", encoding="utf-8") as f:
         assert list(csv.reader(f)) == [
             ["cpuName", "cpuMark", "threadMark"],
-            ["AMD Ryzen 7 9800X3D", "39910", "4420"],  # trimmed name, separators dropped
+            ["AMD Ryzen 7 9800X3D", "20000", "2000"],  # trimmed name, separators dropped
             ["Old CPU", "1000", ""],                   # optional mark missing -> blank
         ]                                              # no required mark / no name -> skipped
 
