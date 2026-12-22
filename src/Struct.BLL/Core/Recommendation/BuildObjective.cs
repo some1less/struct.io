@@ -29,7 +29,7 @@ public class BuildObjective
             if (component != null)
                 sum += weight * _scorer.CalculateScore(component, purpose);
         }
-        // Only Gaming scores both parts: Work leaves the GPU unscored, and Office needs no GPU in the CPU's class.
+        // The shipped settings list only Gaming: Work and Office need no GPU in the CPU's class.
         if (_settings.BottleneckPurposes is { } only && !only.Contains(purpose)) return sum;
         return sum - _settings.BottleneckWeight * BottleneckPenalty(build, purpose);
     }
@@ -40,6 +40,8 @@ public class BuildObjective
         // On the displayed (√) scale, the one the UI meter and θ are expressed in.
         double cpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Cpu, purpose));
         double gpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Gpu, purpose));
+        // 0 is a part PassMark does not know (it can only be pinned): the balance cannot be judged.
+        if (cpu == 0 || gpu == 0) return 0;
         double gap = Math.Abs(cpu - gpu);
         return Math.Max(0, gap - _settings.BottleneckThreshold);
     }

@@ -74,17 +74,16 @@ public class GreedySolver : IBuildSolver
         return solution;
     }
 
-    /// <summary>Swaps an oversized free PSU for a fitting one that costs no more (best score), else the cheapest one the budget allows.</summary>
+    /// <summary>Swaps an oversized free PSU for the cheapest fitting one the budget allows.</summary>
     public bool RightSizePsu(BuildProblem problem, BuildContext build)
     {
         if (problem.PsuFloorWatts() is not { } floor || build.Psu is not { } current
             || !_compatibilityEngine.PsuOversized(build, floor)) return false;
 
-        var fitting = problem.Candidates[Category.Psu].Where(c => _compatibilityEngine.Fits(build, c, floor)).ToList();
-        var pick = fitting.Where(c => c.Price <= current.Price)
-                .RankByScore(_scorer, problem.Purpose).FirstOrDefault()
-            ?? fitting.Where(c => build.Components.Sum(x => x.Price) - current.Price + c.Price <= problem.Budget)
-                .OrderBy(c => c.Price).FirstOrDefault();
+        decimal others = build.Components.Sum(x => x.Price) - current.Price;
+        var pick = problem.Candidates[Category.Psu]
+            .Where(c => others + c.Price <= problem.Budget && _compatibilityEngine.Fits(build, c, floor))
+            .OrderBy(c => c.Price).ThenBy(c => c.Id).FirstOrDefault();
         if (pick == null) return false;
 
         build.Assign(pick);

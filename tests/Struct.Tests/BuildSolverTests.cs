@@ -364,8 +364,8 @@ public class BuildSolverTests
     public void LocalSearch_FillsAnEmptySlot_OnlyWithWhatLeavesTheOtherEmptySlotAffordable()
     {
         // Greedy skips the RAM and both SSDs (each costs more than its slot budget) and keeps the cheaper board for them.
-        // 2650 zł is left. The 2 TB SSD with the better board gains the most but leaves 750 for a 1500 RAM, and no
-        // single change frees enough after it; only the 1 TB SSD leaves the RAM affordable.
+        // 2650 zł is left. The 2 TB SSD with the better board gains the most per złoty but leaves 750 for a 1500 RAM,
+        // and no single change frees enough after it; only the reserve keeps the RAM affordable.
         var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Ram or Category.Ssd)).ToList();
         catalog.AddRange([
             ComponentBuilder.New(Category.Ram, "RAM 32GB").Price(1500)
@@ -377,6 +377,7 @@ public class BuildSolverTests
         ]);
         var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
         scores["RAM 32GB"] = 0.3;
+        scores["SSD 1TB"] = 0.2;
         scores["SSD 2TB"] = 1.0;
         scores["Better board"] = 1.0;
         var scorer = new FixedScorer(scores);
@@ -627,12 +628,27 @@ public class BuildSolverTests
     }
 
     [Fact]
-    public void LocalSearch_FreesMoneyFromAnUnscoredSlot_ForAScoredUpgrade()
+    public void LocalSearch_FreesMoneyFromUnscoredSlots_ForAScoredUpgrade()
     {
+        // The 4080 costs 500 more and nothing is left. Each dear unscored part frees 300, so only both swaps pay for it;
+        // an exchange move swaps down one part only.
         var (catalog, scorer) = UnscoredPsuCatalog();
-        var solution = Engines.GreedyLocalSearch(scorer).Solve(Engines.Problem(catalog, 7800m));
+        catalog.AddRange([
+            ComponentBuilder.New(Category.Ssd, "Pricey SSD").Price(700).Spec("Capacity", "1000"),
+            ComponentBuilder.New(Category.Case, "Pricey case").Price(700)
+                .Spec("SupportedMotherboards", "ATX").Spec("MaxGpuLength", "360").Spec("MaxCoolerHeight", "170")
+        ]);
+        // Only greedy sees a score on the pricey parts, so it buys them; the objective does not.
+        var greedyScorer = new FixedScorer(new() { ["NVIDIA RTX 4070"] = 1, ["Pricey SSD"] = 1, ["Pricey case"] = 1 });
+        var compat = new CompatibilityEngine(TestConfig.Compatibility, TestConfig.Scoring);
+        var greedy = new GreedySolver(compat, greedyScorer, TestConfig.Recommendation with { SlotBudgetTolerance = 10m });
+        var problem = Engines.Problem(catalog, 7850m);
 
-        Assert.Equal("Corsair RM750e", solution.Build.Psu!.Name);
+        var start = greedy.Solve(problem);
+        var solution = new GreedyLocalSearchSolver(greedy, compat, new BuildObjective(scorer, TestConfig.Objective)).Solve(problem);
+
+        Assert.Equal(("Pricey SSD", "Pricey case", 7850m),
+            (start.Build[Category.Ssd]!.Name, start.Build[Category.Case]!.Name, start.TotalPrice));
         Assert.Equal("NVIDIA RTX 4080", solution.Build.Gpu!.Name);
     }
 

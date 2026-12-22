@@ -56,7 +56,7 @@ public class ExactBuildSolver : IBuildSolver
                 .RankByScore()
                 .ToList();
             var pool = scored.Take(_settings.TopKPerCategory).ToList();
-            // PSU score rewards watts, so top-K alone can hold only oversized PSUs: keep every wattage level reachable, by score and by price.
+            // Every PSU scores 0, so top-K is the K cheapest, which can all be too weak: keep every wattage level reachable.
             if (categories[i] == Category.Psu)
                 pool = pool.Concat(scored.GroupBy(p => SpecReader.GetNumber(p.Part.TechnicalSpecs, Spec.Wattage, 0))
                     .SelectMany(g => new[] { g.First(), g.MinBy(p => p.Part.Price) }))

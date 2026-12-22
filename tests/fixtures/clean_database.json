@@ -32,9 +32,9 @@
   {"Category": "Cooler", "Name": "Thermalright Peerless Assassin 120 SE", "Brand": "Thermalright", "PricePln": 169, "PriceSource": "fixture", "TechnicalSpecs": {"CpuSockets": "LGA1700, LGA1851, AM4, AM5", "Height": "155", "WaterCooled": "False"}},
   {"Category": "Cooler", "Name": "Arctic Liquid Freezer III 240", "Brand": "Arctic", "PricePln": 399, "PriceSource": "fixture", "TechnicalSpecs": {"CpuSockets": "LGA1700, LGA1851, AM4, AM5", "WaterCooled": "True", "RadiatorSize": "240"}},
 
-  {"Category": "Ssd", "Name": "Lexar NM620 512GB M.2 NVMe", "Brand": "Lexar", "PricePln": 169, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "512", "FormFactor": "M.2", "Interface": "PCIe 3.0 NVMe", "Type": "SSD"}},
-  {"Category": "Ssd", "Name": "Samsung 990 PRO 1TB M.2 NVMe", "Brand": "Samsung", "PricePln": 449, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "1000", "FormFactor": "M.2", "Interface": "PCIe 4.0 NVMe", "Type": "SSD"}},
-  {"Category": "Ssd", "Name": "Kingston NV3 2TB M.2 NVMe", "Brand": "Kingston", "PricePln": 549, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "2000", "FormFactor": "M.2", "Interface": "PCIe 4.0 NVMe", "Type": "SSD"}},
+  {"Category": "Ssd", "Name": "Lexar NM620 512GB M.2 NVMe", "Brand": "Lexar", "PricePln": 169, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "512", "FormFactor": "M.2", "Interface": "PCIe NVMe 3.0 x4", "Type": "SSD"}},
+  {"Category": "Ssd", "Name": "Samsung 990 PRO 1TB M.2 NVMe", "Brand": "Samsung", "PricePln": 449, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "1000", "FormFactor": "M.2", "Interface": "PCIe NVMe 4.0 x4", "Type": "SSD"}},
+  {"Category": "Ssd", "Name": "Kingston NV3 2TB M.2 NVMe", "Brand": "Kingston", "PricePln": 549, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "2000", "FormFactor": "M.2", "Interface": "PCIe NVMe 4.0 x4", "Type": "SSD"}},
 
-  {"Category": "Hdd", "Name": "Seagate BarraCuda 2TB", "Brand": "Seagate", "PricePln": 299, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "2000", "FormFactor": "3.5\"", "Interface": "SATA III", "Type": "HDD"}}
+  {"Category": "Hdd", "Name": "Seagate BarraCuda 2TB", "Brand": "Seagate", "PricePln": 299, "PriceSource": "fixture", "TechnicalSpecs": {"Capacity": "2000", "FormFactor": "3.5\"", "Interface": "SATA III (6 Gb/s)", "Type": "HDD"}}
 ]

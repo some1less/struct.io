@@ -13,7 +13,7 @@ Struct is a PJATK engineering-thesis project: an ASP.NET Core (.NET 9) Web API t
 dotnet build Struct.sln
 dotnet test tests/Struct.Tests/Struct.Tests.csproj
 dotnet test --filter "FullyQualifiedName~RecommendationEngineTests"   # one class
-dotnet test --filter "FullyQualifiedName~Gaming_PrefersX3D_Over_24CoreI9"   # one test (xUnit has no Name= filter)
+dotnet test --filter "FullyQualifiedName~UpgradePass_SpendsLeftoverBudget_ToUpgradeTheGpu"   # one test (xUnit has no Name= filter)
 
 # Run the API locally (expects Postgres reachable; the connection string with password lives in user-secrets)
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=struct_db;Username=postgres;Password=<pw>" --project src/Struct.API
@@ -67,7 +67,7 @@ Classic 3-layer split, each a separate project referenced one direction only (`A
 3. **Budget redistribution**: leftover (or overspend) from a slot cascades proportionally onto the remaining slots' budgets by their weights.
 
 - `CompatibilityEngine` is **side-effect-free**: it clones the `BuildContext`, assigns the candidate, and runs socket / RAM / power / physical-clearance rules. A **missing spec means the check is skipped (silent pass)** — intentional, for dirty scraped data. Rules read string specs out of `TechnicalSpecs`.
-- `PerformanceScorer` is **purpose-aware and currently hand-tuned**: ~50 magic numbers, name-substring tier lists (e.g. GPU "4090"), and a `Normalize` that applies a √ curve. Scores are only comparable *within* a category, not across.
+- `PerformanceScorer` hands each part to its category scorer (`CategoryScorers.cs`): CPU and GPU are PassMark ratios, the others come from specs with parameters in `Engine:Scoring`, and the PSU scores 0. `Display` (√) is only for the UI and the bottleneck check. Scores are comparable only *within* a category, not across.
 
 ### Component catalog flow
 

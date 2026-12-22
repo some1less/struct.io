@@ -39,9 +39,7 @@ public class RecommendationEngine : IRecommendationEngine
         foreach (var category in profile.Sequence)
         {
             var parts = (await _repository.GetByCategoryAsync(category, 1, 5000)).ToList();
-            // A CPU or GPU PassMark does not know has no score, so it is never recommended.
-            var unmatched = _benchmarks.Unmatched(parts).ToHashSet();
-            candidates[category] = parts.Where(p => !unmatched.Contains(p.Name) && PartFloors.Passes(p, profile.Floors)).ToList();
+            candidates[category] = parts.Where(p => PartFloors.IsCandidate(p, profile.Floors, _benchmarks)).ToList();
         }
 
         var pinned = await LoadPinnedAsync(request);

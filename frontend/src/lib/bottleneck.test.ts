@@ -33,6 +33,12 @@ describe('readBottleneck', () => {
   it('is unknown without both a CPU and a GPU', () => {
     expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])?.status).toBe('unknown')
   })
+
+  it('reads nothing when a part has no score', () => {
+    const r = resultWith({ Cpu: 0, Gpu: 0.9 })
+    r.slots[0].recommendations[0].scoreSource = 'None'
+    expect(readBottleneck(r, 0.15, ['Gaming'])).toBeNull()
+  })
 })
 
 describe('perfect match', () => {

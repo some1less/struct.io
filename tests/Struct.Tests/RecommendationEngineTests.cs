@@ -154,13 +154,13 @@ public class RecommendationEngineTests
     }
 
     [Fact]
-    public async Task Floors_RejectSmallSsd_SingleStickAndLowRam_WeakOrUnratedPsu()
+    public async Task Floors_RejectSmallSsd_SingleStick_WeakOrUnratedPsu_ThatWouldOtherwiseWin()
     {
+        // Without its floor each part wins: the SSD and the stick on score, the PSUs on price (no PSU has a score).
         var picked = new[]
         {
-            await Pick(Category.Ssd, Purpose.Gaming, Cheap(Category.Ssd, "Tiny SSD", ("Capacity", "512"))),
-            await Pick(Category.Ram, Purpose.Gaming, Cheap(Category.Ram, "8GB kit", ("Type", "DDR5"), ("Capacity", "8"), ("Modules", "2"))),
-            await Pick(Category.Ram, Purpose.Gaming, Cheap(Category.Ram, "Single 32GB", ("Type", "DDR5"), ("Capacity", "32"), ("Modules", "1"))),
+            await Pick(Category.Ssd, Purpose.Gaming, Cheap(Category.Ssd, "Tiny SSD", ("Capacity", "512"), ("Interface", "PCIe NVMe 5.0 x4"))),
+            await Pick(Category.Ram, Purpose.Gaming, Cheap(Category.Ram, "Single 32GB", ("Type", "DDR5"), ("Capacity", "32"), ("Speed", "6400"), ("Modules", "1"))),
             await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "No rating PSU", ("Wattage", "750"))),
             await Pick(Category.Psu, Purpose.Gaming, Cheap(Category.Psu, "White PSU", ("Wattage", "750"), ("Efficiency", "80+ White")))
         };

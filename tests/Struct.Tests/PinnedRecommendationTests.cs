@@ -69,6 +69,22 @@ public class PinnedRecommendationTests
     }
 
     [Fact]
+    public async Task PinnedCpuPassMarkDoesNotKnow_DoesNotPullTheGpuDown()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        var cpu = ComponentBuilder.New(Category.Cpu, "Unmatched CPU").Price(1000)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65");
+        Component Gpu(string name, decimal price, string vram) =>
+            ComponentBuilder.New(Category.Gpu, name).Price(price).Spec("VRAM", vram).Spec("TDP", "200").Spec("Length", "240");
+        catalog.AddRange([cpu, Gpu("GPU 24GB", 3000, "24"), Gpu("GPU 2GB", 500, "2")]);
+
+        var result = await Engines.Recommendation(catalog).GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming, PinnedComponentIds = [9] });
+
+        Assert.Equal("GPU 24GB", result.Slots.Single(s => s.Category == "Gpu").Recommendations[0].Component.Name);
+    }
+
+    [Fact]
     public async Task CandidateWithNaNBenchmark_DoesNotHangTheSearch()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();

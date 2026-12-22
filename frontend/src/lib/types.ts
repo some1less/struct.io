@@ -29,7 +29,7 @@ export interface ComponentDto {
 export interface RankedComponent {
   rank: number
   performanceScore: number // 0..1, sqrt-curved by the scorer
-  scoreSource: 'Benchmark' | 'Heuristic' | 'None' // PassMark ratio, spec heuristic, or no scorer (PSU)
+  scoreSource: 'Benchmark' | 'Heuristic' | 'None' // PassMark ratio, spec heuristic, or no score (PSU, CPU/GPU unknown to PassMark)
   component: ComponentDto
 }
 

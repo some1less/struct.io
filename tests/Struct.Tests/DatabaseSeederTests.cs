@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Struct.API.Extensions.Seeding;
 using Struct.API.Extensions.Seeding.Parsers;
 using Struct.BLL.Core.Specs;
 using Struct.DAL.Context;
 using Struct.DAL.Models;
+using Struct.Tests.TestSupport;
 
 namespace Struct.Tests;
 
@@ -118,4 +120,32 @@ public class DatabaseSeederTests
         Assert.Equal("[]", await DatabaseSeeder.ReadCatalogAsync(path));
         File.Delete(path);
     }
+
+    [Fact]
+    public void PrepareCatalog_WarnsOnlyAboutStorageInterfacesTheTableDoesNotKnow()
+    {
+        var log = new WarningLog();
+        var seeder = new DatabaseSeeder(new AppDbContext(new DbContextOptions<AppDbContext>()), [new StorageParser()], log);
+        const string json = """
+            [
+              { "Category": "Ssd", "Name": "Known", "PricePln": "1", "TechnicalSpecs": { "Interface": "pcie nvme 4.0 x4" } },
+              { "Category": "Ssd", "Name": "Unknown", "PricePln": "1", "TechnicalSpecs": { "Interface": "PCIe 4.0 NVMe" } },
+              { "Category": "Hdd", "Name": "Disk", "PricePln": "1", "TechnicalSpecs": { "Type": "HDD", "Interface": "SATA" } }
+            ]
+            """;
+
+        seeder.PrepareCatalog(json, null, TestConfig.Scoring.Storage);
+
+        Assert.Contains("'PCIe 4.0 NVMe' for Unknown", Assert.Single(log.Messages));
+    }
+
+    private sealed class WarningLog : ILogger<DatabaseSeeder>
+    {
+        public List<string> Messages { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+    }
 }
+

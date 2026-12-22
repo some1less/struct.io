@@ -22,9 +22,6 @@ public sealed class TestBenchmarks : IBenchmarkProvider
         };
     }
 
-    public IEnumerable<string> Unmatched(IEnumerable<Component> components) =>
-        components.Where(c => c.Category is Category.Cpu or Category.Gpu && Ratio(c, BenchmarkMetric.Gpu) == null).Select(c => c.Name);
-
     private static double Share(Dictionary<string, string> specs, string key, double reference) =>
         Math.Min(SpecReader.GetNumber(specs, key, reference / 2) / reference, 1);
 }
