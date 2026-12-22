@@ -39,7 +39,7 @@ internal static class Curve
         value <= 0 ? 0 : Clamp01(Math.Log2(value / baseline) / span);
 }
 
-/// <summary>Source: the Capacity and Speed specs. share × capacity (log-scaled: 0 at the base, 1 from what is enough for the purpose) + (1 − share) × speed (against a reference MHz).</summary>
+/// <summary>Source: the Capacity and Speed specs. share × capacity (log-scaled, up to what is enough for the purpose) + (1 − share) × speed (against a reference MHz).</summary>
 public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
 {
     public Category Category => Category.Ram;
@@ -47,8 +47,8 @@ public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
     public double Score(Component component, Purpose purpose)
     {
         var s = settings.Ram;
-        double gb = SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0);
-        double cap = Curve.Log(gb, s.CapBaseGb, Math.Log2(s.EnoughGb[purpose] / s.CapBaseGb));
+        double gb = Math.Min(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), s.EnoughGb[purpose]);
+        double cap = Curve.Log(gb, s.CapBaseGb, s.CapLogSpan);
         double speed = Curve.Clamp01(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Speed, 0) / s.ReferenceMhz);
         return s.CapacityShare * cap + (1 - s.CapacityShare) * speed;
     }
