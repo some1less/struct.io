@@ -204,42 +204,49 @@ public static class Plausibility
         return rest;
     }
 
-    /// <summary>Cross-build rules over one solver's builds for one purpose, in any budget order. The whole build must never rank below
-    /// a cheaper one (violation); a weaker CPU or GPU than one step below is only reported, once per fall.</summary>
-    public static IEnumerable<Finding> Monotonic(string solver, Purpose purpose,
-        IEnumerable<(decimal Budget, BuildContext Build, double Objective)> builds, IPerformanceScorer scorer,
-        IReadOnlySet<decimal>? unprovenBudgets = null)
+    /// <summary>A violation when a build ranks below the best build at any lower budget by (filled slots, objective).
+    /// Takes one solver's builds for one purpose, in any budget order.</summary>
+    public static IEnumerable<Finding> WorseBuilds(string solver, Purpose purpose,
+        IEnumerable<(decimal Budget, BuildContext Build, double Objective)> builds, IReadOnlySet<decimal>? unprovenBudgets = null)
     {
-        var ordered = builds.OrderBy(b => b.Budget).ToList();
-        static string N(double v) => v.ToString("F4", CultureInfo.InvariantCulture);
-        string Proven(decimal a, decimal b) =>
-            unprovenBudgets == null ? "" : (!unprovenBudgets.Contains(a) && !unprovenBudgets.Contains(b)).ToString().ToLowerInvariant();
-
+        static string N(double v) => v.ToString("F9", CultureInfo.InvariantCulture);
         (int Filled, double Objective, decimal Budget)? best = null;
-        foreach (var (budget, build, objective) in ordered)
+        foreach (var (budget, build, objective) in builds.OrderBy(b => b.Budget))
         {
             // Rounded: the same scores summed in another order differ in the last bits.
             var rank = (Filled: build.Components.Count(), Objective: Math.Round(objective, 9));
             if (best is { } b && rank.CompareTo((b.Filled, b.Objective)) < 0)
                 yield return new Finding(solver, purpose, budget, "worse_build_at_higher_budget", Violation, "", N(objective), N(b.Objective),
-                    $"{rank.Filled} slots; best at budget {b.Budget}: {b.Filled} slots", Proven(budget, b.Budget));
+                    $"{rank.Filled} slots; best at budget {b.Budget}: {b.Filled} slots", Proven(unprovenBudgets, budget, b.Budget));
             else best = (rank.Filled, rank.Objective, budget);
         }
+    }
 
+    /// <summary>Reports a CPU or GPU that scores below the one a budget step below, once per fall.
+    /// Takes one solver's builds for one purpose, in any budget order.</summary>
+    public static IEnumerable<Finding> WeakerParts(string solver, Purpose purpose,
+        IEnumerable<(decimal Budget, BuildContext Build)> builds, IPerformanceScorer scorer, IReadOnlySet<decimal>? unprovenBudgets = null)
+    {
+        var ordered = builds.OrderBy(b => b.Budget).ToList();
+        static string N(double v) => v.ToString("F4", CultureInfo.InvariantCulture);
         foreach (var (name, category) in new[] { ("cpu_weaker_at_higher_budget", Category.Cpu), ("gpu_weaker_at_higher_budget", Category.Gpu) })
         {
             (double Score, decimal Budget, string Part)? below = null;
-            foreach (var (budget, build, _) in ordered)
+            foreach (var (budget, build) in ordered)
             {
                 if (build[category] is not { } part) continue;
                 double score = scorer.CalculateScore(part, purpose);
                 if (below is { } b && score < b.Score)
                     yield return new Finding(solver, purpose, budget, name, Report, part.Name, N(score), N(b.Score),
-                        $"at budget {b.Budget}: {b.Part}", Proven(budget, b.Budget));
+                        $"at budget {b.Budget}: {b.Part}", Proven(unprovenBudgets, budget, b.Budget));
                 below = (score, budget, part.Name);
             }
         }
     }
+
+    // Empty for a solver with no time limit.
+    private static string Proven(IReadOnlySet<decimal>? unproven, decimal a, decimal b) =>
+        unproven == null ? "" : (!unproven.Contains(a) && !unproven.Contains(b)).ToString().ToLowerInvariant();
 
     public static string Summary(SanityResult result)
     {
