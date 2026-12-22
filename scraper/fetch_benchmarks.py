@@ -42,6 +42,14 @@ def parse_mark(value):
     return int(mark) if mark > 0 else None
 
 
+def row_count(path):
+    """Data rows of an existing table; 0 when there is none."""
+    if not os.path.exists(path):
+        return 0
+    with open(path, newline="", encoding="utf-8") as f:
+        return max(sum(1 for _ in csv.reader(f)) - 1, 0)
+
+
 def fetch(kind):
     page, data_url, out_file, name_col, marks = SOURCES[kind]
     jar = CookieJar()
@@ -56,20 +64,24 @@ def fetch(kind):
     })
     rows = json.loads(opener.open(req, timeout=90).read().decode())["data"]
 
+    table = []
+    for r in rows:
+        name = (r.get("name") or "").strip()
+        values = [parse_mark(r.get(field)) for field, _ in marks]
+        if name and values[0] is not None:
+            table.append([name] + ["" if v is None else v for v in values])
+
     out_path = os.path.join(OUT_DIR, out_file)
-    kept = 0
-    with open(out_path, "w", newline="", encoding="utf-8") as f:
+    old = row_count(out_path)
+    if not table or len(table) < old / 2:
+        raise SystemExit(f"{kind.upper()}: the response has {len(table)} usable rows, {out_file} has {old}. Nothing written.")
+    with open(out_path + ".tmp", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow([name_col] + [header for _, header in marks])
-        for r in rows:
-            name = (r.get("name") or "").strip()
-            values = [parse_mark(r.get(field)) for field, _ in marks]
-            if not name or values[0] is None:
-                continue
-            w.writerow([name] + ["" if v is None else v for v in values])
-            kept += 1
-    print(f"  {kind.upper()}: {len(rows)} rows -> {kept} written to {out_file}")
-    return kept
+        w.writerows(table)
+    os.replace(out_path + ".tmp", out_path)
+    print(f"  {kind.upper()}: {len(rows)} rows -> {len(table)} written to {out_file}")
+    return len(table)
 
 
 def main(kinds):

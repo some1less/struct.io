@@ -74,7 +74,7 @@ public class BenchmarkScoresTests
             var gpuCsv = Path.Combine(dir, "gpu.csv");
             // The reference parts are in the snapshot but not in the catalog: ratios divide by them, not by the catalog best.
             File.WriteAllText(cpuCsv, "cpuName,cpuMark,threadMark\nAMD Ryzen 9 5950X,400,300\nIntel Core i5-10400,100,400\n" +
-                "AMD Ryzen Threadripper PRO 9995WX,800,200\nIntel Core Ultra 9 285K,600,500\n");
+                "AMD Ryzen Threadripper PRO 9995WX,800,200\nIntel Core Ultra 9 285K,600,500\n\"AMD Ryzen 5 1600, OEM\",200,\n");
             File.WriteAllText(gpuCsv, "gpuName,G3Dmark\nGeForce RTX 5090,400\n");
             var manyCores = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 9 5950X").Build();
             var fastCore = ComponentBuilder.New(Category.Cpu, "Intel Core i5-10400").Build();
@@ -84,6 +84,9 @@ public class BenchmarkScoresTests
             Assert.Equal(400.0 / 800.0, bench.Ratio(manyCores, BenchmarkMetric.CpuMultiThread)!.Value, 6);
             Assert.Equal(300.0 / 500.0, bench.Ratio(manyCores, BenchmarkMetric.CpuSingleThread)!.Value, 6);
             Assert.Equal(400.0 / 500.0, bench.Ratio(fastCore, BenchmarkMetric.CpuSingleThread)!.Value, 6);
+            var quoted = ComponentBuilder.New(Category.Cpu, "AMD Ryzen 5 1600, OEM").Build();
+            Assert.Equal(200.0 / 800.0, bench.Ratio(quoted, BenchmarkMetric.CpuMultiThread)!.Value, 6);
+            Assert.Null(bench.Ratio(quoted, BenchmarkMetric.CpuSingleThread));
         }
         finally
         {

@@ -1,6 +1,8 @@
 import csv
 import json
 
+import pytest
+
 import fetch_benchmarks as fb
 
 
@@ -46,6 +48,32 @@ def test_fetch_cpu_writes_cpu_mark_and_thread_mark(monkeypatch, tmp_path):
             ["AMD Ryzen 7 9800X3D", "20000", "2000"],  # trimmed name, separators dropped
             ["Old CPU", "1000", ""],                   # optional mark missing -> blank
         ]                                              # no required mark / no name -> skipped
+
+
+@pytest.mark.parametrize("usable", [0, 1])  # empty, and fewer than half of the 3 rows on disk
+def test_fetch_keeps_the_old_table_on_a_bad_response(monkeypatch, tmp_path, usable):
+    out = tmp_path / "GPU_benchmarks_v7.csv"
+    out.write_text("gpuName,G3Dmark\nA,1\nB,2\nC,3\n", encoding="utf-8")
+    rows = [{"name": "New GPU", "g3d": "10"}] * usable
+    monkeypatch.setattr(fb.urllib.request, "build_opener", lambda *handlers: FakeOpener(rows))
+    monkeypatch.setattr(fb, "OUT_DIR", str(tmp_path))
+
+    with pytest.raises(SystemExit):
+        fb.fetch("gpu")
+
+    assert out.read_text(encoding="utf-8") == "gpuName,G3Dmark\nA,1\nB,2\nC,3\n"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_fetch_replaces_the_table_with_half_as_many_rows_or_more(monkeypatch, tmp_path):
+    out = tmp_path / "GPU_benchmarks_v7.csv"
+    out.write_text("gpuName,G3Dmark\nA,1\nB,2\n", encoding="utf-8")
+    monkeypatch.setattr(fb.urllib.request, "build_opener", lambda *handlers: FakeOpener([{"name": "New GPU", "g3d": "10"}]))
+    monkeypatch.setattr(fb, "OUT_DIR", str(tmp_path))
+
+    assert fb.fetch("gpu") == 1
+    assert out.read_text(encoding="utf-8").splitlines() == ["gpuName,G3Dmark", "New GPU,10"]
+    assert list(tmp_path.iterdir()) == [out]
 
 
 def test_main_refreshes_only_the_kinds_given(monkeypatch, tmp_path):
