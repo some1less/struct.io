@@ -10,19 +10,6 @@ public record RecommendationSettings
     public decimal SlotBudgetTolerance { get; init; }
 
     public Dictionary<Purpose, PurposeProfile> Profiles { get; init; } = new();
-
-    /// <summary>Fails at startup on an unknown PSU tier.</summary>
-    public RecommendationSettings Validated()
-    {
-        foreach (var (purpose, profile) in Profiles)
-        {
-            // An unknown tier would rank like "no floor".
-            if (profile.Floors.MinPsuEfficiency is { Length: > 0 } tier && PartFloors.EfficiencyRank(tier) < 0)
-                throw new InvalidOperationException(
-                    $"Engine:Recommendation:Profiles:{purpose}:Floors:MinPsuEfficiency is not an 80 PLUS tier: {tier}.");
-        }
-        return this;
-    }
 }
 
 /// <summary>Sequence order is deliberate: CPU/GPU before PSU (TDP known), GPU before Case (length known).</summary>
@@ -36,6 +23,9 @@ public record PurposeProfile
     public List<Category> AltStartUncappedSlots { get; init; } = new();
 }
 
+/// <summary>80 PLUS tiers, weakest first. The names are matched against the parts' Efficiency spec.</summary>
+public enum PsuEfficiency { Bronze, Silver, Gold, Platinum, Titanium }
+
 /// <summary>A part below its minimum is never a candidate, whatever its score. 0 or empty means no floor.</summary>
 public record PartFloorSettings
 {
@@ -44,6 +34,5 @@ public record PartFloorSettings
     public double MinRamCapacityGb { get; init; }
     public double MinRamModules { get; init; }
 
-    /// <summary>An 80 PLUS tier name, e.g. "Bronze".</summary>
-    public string MinPsuEfficiency { get; init; } = "";
+    public PsuEfficiency? MinPsuEfficiency { get; init; }
 }

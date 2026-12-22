@@ -15,8 +15,9 @@ namespace Struct.Evaluation;
 public static class EvaluationSetup
 {
     public const string DefaultCatalog = "data/clean_database.json";
+    public const string DefaultBenchmarks = "data/benchmarks";
 
-    public static EvaluationHarness FromRepo(string repoRoot, string catalogPath, string? benchmarksPath = null)
+    public static EvaluationHarness FromRepo(string repoRoot, string catalogPath, string benchmarksPath = DefaultBenchmarks)
     {
         var apiDir = Path.Combine(repoRoot, "src", "Struct.API");
         var config = new ConfigurationBuilder().AddJsonFile(Path.Combine(apiDir, "appsettings.json")).Build();
@@ -31,13 +32,10 @@ public static class EvaluationSetup
              new PsuParser(), new CaseParser(), new StorageParser(), new CoolerParser()],
             NullLogger<DatabaseSeeder>.Instance);
 
-        var benchmarks = BenchmarkScores.FromDirectory(benchmarksPath is not null
-            ? Path.Combine(repoRoot, benchmarksPath)
-            : Path.Combine(apiDir, config["Seeding:BenchmarksPath"]
-                ?? throw new InvalidOperationException("Missing config 'Seeding:BenchmarksPath'.")));
+        var benchmarks = BenchmarkScores.FromDirectory(Path.Combine(repoRoot, benchmarksPath));
         var catalog = seeder.PrepareCatalog(File.ReadAllText(Path.Combine(repoRoot, catalogPath)), benchmarks);
 
-        return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation").Validated(),
+        return new EvaluationHarness(catalog, Bind<RecommendationSettings>("Engine:Recommendation"),
             Bind<ObjectiveSettings>("Engine:Objective"), Bind<CompatibilitySettings>("Engine:Compatibility").Validated(),
             Bind<ExactSolverSettings>("Engine:ExactSolver").Validated(), benchmarks,
             Bind<ScoringSettings>("Engine:Scoring").Validated());

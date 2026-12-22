@@ -128,13 +128,13 @@ public class RecommendationEngineTests
     [Fact]
     public async Task CpuWithoutBenchmarkMatch_IsNeverRecommended()
     {
-        var catalog = CatalogFactory.FullCoherentCatalog();
+        var catalog = CatalogFactory.WithoutCategory(Category.Cpu);
         catalog.Add(ComponentBuilder.New(Category.Cpu, "Unmatched CPU").Price(1000)
             .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "65").Spec("BoostClock", "6"));
 
         var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = Purpose.Gaming });
 
-        Assert.Equal("AMD Ryzen 7 7800X3D", result.Slots.Single(s => s.Category == "Cpu").Recommendations[0].Component.Name);
+        Assert.Contains(result.FailedSlots, f => f.Category == "Cpu");
     }
 
     private static Component Cheap(Category c, string name, params (string, string)[] specs)
@@ -185,6 +185,20 @@ public class RecommendationEngineTests
         var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = purpose });
 
         Assert.Contains(result.FailedSlots, f => f.Category == "Ram");
+    }
+
+    [Theory]
+    [InlineData(Purpose.Gaming, false)]
+    [InlineData(Purpose.Work, true)]
+    [InlineData(Purpose.Office, false)]
+    public async Task Floors_OnlyWorkAcceptsASingleRamStick(Purpose purpose, bool accepted)
+    {
+        var catalog = CatalogFactory.WithoutCategory(Category.Ram);
+        catalog.Add(Cheap(Category.Ram, "Single 16GB", ("Type", "DDR5"), ("Capacity", "16"), ("Modules", "1")));
+
+        var result = await EngineFor(catalog).GenerateRecommendationAsync(new RecommendationRequest { Budget = 12000, Purpose = purpose });
+
+        Assert.Equal(accepted, result.Slots.Any(s => s.Category == "Ram"));
     }
 
     [Theory]
