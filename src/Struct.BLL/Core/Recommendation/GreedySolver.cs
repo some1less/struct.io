@@ -7,7 +7,7 @@ namespace Struct.BLL.Core.Recommendation;
 
 /// <summary>
 /// Baseline: fills slots in the profile's sequence, each with the best-scoring compatible part within its
-/// slot budget (weight share × tolerance, capped by what is left of the total), as long as what is left after it
+/// slot budget (weight share × tolerance, capped by what is left of the total; an uncapped slot only by the latter), as long as what is left after it
 /// still pays for the cheapest part, fitting the build with it, of every slot still empty: the later ones and those
 /// already skipped, so local search can fill them. A slot's leftover or overspend cascades onto the remaining slots
 /// in proportion to their weights.
@@ -42,7 +42,8 @@ public class GreedySolver : IBuildSolver
             var category = sequence[i];
             if (problem.IsPinned(category)) continue;
             decimal slotBudget = budgets[category];
-            decimal maxPrice = Math.Max(0, Math.Min(slotBudget * problem.Profile.SlotTolerances.GetValueOrDefault(category, _settings.SlotBudgetTolerance), problem.Budget - spent));
+            decimal cap = problem.UncappedSlots.Contains(category) ? decimal.MaxValue : slotBudget * _settings.SlotBudgetTolerance;
+            decimal maxPrice = Math.Max(0, Math.Min(cap, problem.Budget - spent));
 
             var best = problem.Candidates[category]
                 .Where(c => c.Price <= maxPrice)

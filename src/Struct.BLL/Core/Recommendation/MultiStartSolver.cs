@@ -9,8 +9,9 @@ namespace Struct.BLL.Core.Recommendation;
 /// candidates) with CPU, board and RAM restricted to it, and keeps the best by (filled slots, objective, lower price).
 /// Greedy commits to a platform with its first picks and local search changes at most two slots at a time, so it
 /// cannot move CPU, board and RAM together. The unrestricted run goes first and ties keep it: never worse than inner.
-/// A non-empty AltStartSlotTolerances repeats the unrestricted and platform runs with those slot tolerances: greedy's
-/// GPU slot cap leaves Gaming CPU-heavy, and local search changes at most two slots while a CPU-down + GPU-up trade often needs a bigger PSU too. It doubles the inner runs for the profiles that set it.
+/// AltStartUncappedSlots repeats those runs with no slot cap on the listed slots, unless all of them are pinned: greedy's
+/// GPU slot cap leaves Gaming CPU-heavy, and local search changes at most two slots while a CPU-down + GPU-up trade often
+/// needs a bigger PSU too. It doubles the inner runs.
 /// </summary>
 public class MultiStartSolver : IBuildSolver
 {
@@ -25,25 +26,25 @@ public class MultiStartSolver : IBuildSolver
 
     public BuildSolution Solve(BuildProblem problem)
     {
-        var best = _inner.Solve(problem);
-        var bestRank = Rank(best, problem);
-        foreach (var platform in Platforms(problem))
+        BuildSolution? best = null;
+        (int, double, decimal) bestRank = default;
+        foreach (var start in Starts(problem))
         {
-            var solution = _inner.Solve(Restrict(problem, platform));
+            var solution = _inner.Solve(start);
             var rank = Rank(solution, problem);
-            if (rank.CompareTo(bestRank) > 0) (best, bestRank) = (solution, rank);
+            if (best == null || rank.CompareTo(bestRank) > 0) (best, bestRank) = (solution, rank);
         }
-        if (problem.Profile.AltStartSlotTolerances.Count > 0)
-        {
-            var alt = problem with { Profile = problem.Profile with { SlotTolerances = problem.Profile.AltStartSlotTolerances } };
-            foreach (var start in new[] { alt }.Concat(Platforms(alt).Select(platform => Restrict(alt, platform))))
-            {
-                var solution = _inner.Solve(start);
-                var rank = Rank(solution, problem);
-                if (rank.CompareTo(bestRank) > 0) (best, bestRank) = (solution, rank);
-            }
-        }
-        return best;
+        return best!;
+    }
+
+    // Order matters: ties keep the earlier start.
+    private static IEnumerable<BuildProblem> Starts(BuildProblem problem)
+    {
+        var uncapped = problem.Profile.AltStartUncappedSlots;
+        BuildProblem[] variants = uncapped.Any(c => !problem.IsPinned(c))
+            ? [problem, problem with { UncappedSlots = uncapped }]
+            : [problem];
+        return variants.SelectMany(v => Platforms(v).Select(platform => Restrict(v, platform)).Prepend(v));
     }
 
     private (int Filled, double Objective, decimal NegPrice) Rank(BuildSolution solution, BuildProblem problem) =>

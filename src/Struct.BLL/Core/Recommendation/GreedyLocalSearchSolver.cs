@@ -65,8 +65,10 @@ public class GreedyLocalSearchSolver : IBuildSolver
         return singles.Concat(pairs);
     }
 
-    // An upgrade the leftover cannot pay, together with a cheaper part in another slot. Each side keeps only the parts
-    // that no cheaper part of its slot matches on the objective: any other part costs more for no more gain.
+    // An upgrade the leftover cannot pay, together with a cheaper part in another slot.
+    // shortcut: each side keeps only the parts that beat every cheaper one alone against the current build, so a pair that
+    // fits or gains only together is missed (a longer GPU with a bigger, cheaper case); score the pairs if that costs builds.
+    // "> left" is not redundant: an affordable but oversized PSU would otherwise hide a pricier one.
     private IEnumerable<Component[]> ExchangeMoves(BuildProblem problem, BuildContext build)
     {
         var free = problem.Profile.Sequence.Where(c => !problem.IsPinned(c) && build[c] != null).ToList();
