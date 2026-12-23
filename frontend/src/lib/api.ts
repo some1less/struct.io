@@ -15,6 +15,9 @@ export const PURPOSE_DEFAULT_BUDGET: Record<Purpose, number> = {
   Office: 3500,
 }
 
+// The engine refused the request and said why; anything else is a server or network failure.
+export class RequestRejected extends Error {}
+
 export async function getConfig(): Promise<AppConfig> {
   const res = await fetch(`${API_BASE}/api/config`)
   if (!res.ok) throw new Error(`Could not load engine config (${res.status})`)
@@ -32,6 +35,7 @@ export async function getRecommendation(
   // 422 carries a partial build (failedSlots), not an error
   if (!res.ok && res.status !== 422) {
     const body = await res.json().catch(() => ({}))
+    if (res.status < 500 && body?.message) throw new RequestRejected(body.message)
     throw new Error(body?.message ?? `Request failed (${res.status})`)
   }
   return (await res.json()) as RecommendationResult

@@ -1,3 +1,4 @@
+import { filledRow, type BuildRow } from './build'
 import { topPart } from './format'
 import type { Purpose, RecommendationResult } from './types'
 
@@ -74,4 +75,57 @@ export function balanceLabel(reading: BottleneckReading): string {
   return reading.status === 'unknown' && reading.gpuScore === null && reading.cpuScore !== null
     ? 'No GPU in build'
     : STATUS_LABEL[reading.status]
+}
+
+export type BalanceZone = 'cpu-weak' | 'balanced' | 'gpu-weak'
+export interface BalanceVerdict {
+  zone: BalanceZone
+  title: string
+  text: string
+  cell: number // 0..32
+}
+
+const ZONE_CELLS: Record<BalanceZone, [number, number]> = { 'cpu-weak': [0, 10], balanced: [11, 21], 'gpu-weak': [22, 32] }
+
+export function balanceVerdict({ status, cpuScore, gpuScore, gap, perfect }: BottleneckReading, threshold: number): BalanceVerdict | null {
+  if (cpuScore === null || gpuScore === null) return null
+  const zone: BalanceZone = status === 'cpu-bound' ? 'cpu-weak' : status === 'gpu-bound' ? 'gpu-weak' : 'balanced'
+  const difference = cpuScore - gpuScore
+  // The middle third of the 33 cells is the threshold; rounding must not move the marker out of its zone.
+  const [first, last] = ZONE_CELLS[zone]
+  const cell = clamp(Math.floor((0.5 + difference / (6 * threshold)) * 33), first, last)
+  const verdict = (title: string, text: string): BalanceVerdict => ({ zone, title, text, cell })
+
+  if (zone === 'cpu-weak')
+    return verdict(
+      'The processor is too weak for this card',
+      'In games, the card will wait for the processor. You pay for speed that you will not get.',
+    )
+  if (zone === 'gpu-weak')
+    return verdict(
+      'The graphics card is too weak for this processor',
+      'In games, the card will set the speed. The processor will wait for it.',
+    )
+  if (gap >= 0.8 * threshold)
+    return verdict(
+      'A match, but close to the limit',
+      `The ${difference < 0 ? 'processor is weaker than the card' : 'card is weaker than the processor'}, but still in the balanced zone.`,
+    )
+  return verdict(
+    'Processor and graphics card match',
+    perfect
+      ? 'Both are about equally strong.'
+      : `The ${difference < 0 ? 'processor' : 'card'} is a little weaker, but neither part holds the other back much.`,
+  )
+}
+
+// Why there is no verdict when PassMark does not know a part; null when it knows both.
+export function balanceUnknownText(rows: BuildRow[]): string | null {
+  const unscored = (category: 'Cpu' | 'Gpu') => filledRow(rows, category)?.top.scoreSource === 'None'
+  const cpu = unscored('Cpu')
+  const gpu = unscored('Gpu')
+  if (cpu && gpu) return 'PassMark has no result for these two parts, so we cannot compare them.'
+  if (cpu) return 'PassMark has no result for this processor, so we cannot compare it with the card.'
+  if (gpu) return 'PassMark has no result for this card, so we cannot compare it with the processor.'
+  return null
 }

@@ -36,14 +36,14 @@ export const CATEGORY_ORDER = [
 
 export const CATEGORY_LABEL: Record<string, string> = {
   Cpu: 'Processor',
-  Gpu: 'Graphics Card',
+  Gpu: 'Graphics card',
   Motherboard: 'Motherboard',
   Ram: 'Memory',
-  Ssd: 'Storage',
-  Hdd: 'Storage',
-  Psu: 'Power Supply',
+  Ssd: 'Drive',
+  Hdd: 'Drive',
+  Psu: 'Power supply',
   Case: 'Case',
-  Cooler: 'CPU Cooler',
+  Cooler: 'Cooler',
 }
 
 export function categoryLabel(category: string): string {

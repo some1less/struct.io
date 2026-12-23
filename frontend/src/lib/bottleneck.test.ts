@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { balanceLabel, balancePosition, readBottleneck } from './bottleneck'
+import { balanceLabel, balancePosition, balanceUnknownText, balanceVerdict, readBottleneck } from './bottleneck'
+import { buildRows } from './build'
+import { result, slot } from './test-fixtures'
 import type { RecommendationResult } from './types'
 
 function resultWith(scores: Record<string, number>, heuristic: string[] = []): RecommendationResult {
@@ -82,5 +84,53 @@ describe('balanceLabel', () => {
     expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('No GPU in build')
     expect(balanceLabel(readBottleneck(resultWith({}), 0.15, ['Gaming'])!)).toBe('Not enough data')
     expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('Balanced')
+  })
+})
+
+describe('balanceVerdict', () => {
+  const verdict = (cpu: number, gpu: number) => balanceVerdict(readBottleneck(resultWith({ Cpu: cpu, Gpu: gpu }), 0.15, ['Gaming'])!, 0.15)!
+
+  it.each([
+    [0.8, 0.77, 'balanced', 'Processor and graphics card match', 'Both are about equally strong.'],
+    [0.8, 0.72, 'balanced', 'Processor and graphics card match', 'The card is a little weaker, but neither part holds the other back much.'],
+    [0.72, 0.8, 'balanced', 'Processor and graphics card match', 'The processor is a little weaker, but neither part holds the other back much.'],
+    [0.8, 0.67, 'balanced', 'A match, but close to the limit', 'The card is weaker than the processor, but still in the balanced zone.'],
+    [0.67, 0.8, 'balanced', 'A match, but close to the limit', 'The processor is weaker than the card, but still in the balanced zone.'],
+    [0.5, 0.9, 'cpu-weak', 'The processor is too weak for this card', 'In games, the card will wait for the processor. You pay for speed that you will not get.'],
+    [0.9, 0.5, 'gpu-weak', 'The graphics card is too weak for this processor', 'In games, the card will set the speed. The processor will wait for it.'],
+  ])('cpu %s, gpu %s', (cpu, gpu, zone, title, text) => {
+    expect(verdict(cpu, gpu)).toMatchObject({ zone, title, text })
+  })
+
+  it('keeps the cell inside the zone of the verdict', () => {
+    const zones = { 'cpu-weak': [0, 10], balanced: [11, 21], 'gpu-weak': [22, 32] }
+    for (let cpu = 0; cpu <= 100; cpu++) {
+      const v = verdict(cpu / 100, 0.5)
+      expect(v.cell).toBeGreaterThanOrEqual(zones[v.zone][0])
+      expect(v.cell).toBeLessThanOrEqual(zones[v.zone][1])
+    }
+    expect(verdict(0.7, 0.7).cell).toBe(16)
+    expect(verdict(1, 0).cell).toBe(32)
+    expect(verdict(0, 1).cell).toBe(0)
+  })
+
+  it('gives no verdict when a score is missing', () => {
+    expect(balanceVerdict(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])!, 0.15)).toBeNull()
+  })
+})
+
+describe('balanceUnknownText', () => {
+  const rows = (cpu: 'Benchmark' | 'None', gpu: 'Benchmark' | 'None') =>
+    buildRows(result([slot('Cpu', {}, { source: cpu }), slot('Gpu', {}, { source: gpu })]))
+
+  it('names the part PassMark does not know', () => {
+    expect(balanceUnknownText(rows('None', 'Benchmark'))).toBe(
+      'PassMark has no result for this processor, so we cannot compare it with the card.',
+    )
+    expect(balanceUnknownText(rows('Benchmark', 'None'))).toBe(
+      'PassMark has no result for this card, so we cannot compare it with the processor.',
+    )
+    expect(balanceUnknownText(rows('None', 'None'))).toBe('PassMark has no result for these two parts, so we cannot compare them.')
+    expect(balanceUnknownText(rows('Benchmark', 'Benchmark'))).toBeNull()
   })
 })
