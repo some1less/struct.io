@@ -127,7 +127,7 @@ public sealed class RunArchive
     {
         try
         {
-            using var git = Process.Start(new ProcessStartInfo("git", arguments) { WorkingDirectory = repoRoot, RedirectStandardOutput = true })!;
+            using var git = Process.Start(new ProcessStartInfo("/usr/bin/git", arguments) { WorkingDirectory = repoRoot, RedirectStandardOutput = true })!;
             var output = git.StandardOutput.ReadToEnd();
             git.WaitForExit();
             // `diff --no-index` exits 1 when the files differ, which is the expected case.
