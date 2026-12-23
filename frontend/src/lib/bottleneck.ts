@@ -7,7 +7,7 @@ import type { Purpose, RecommendationResult } from './types'
 // The "perfect" band inside the balanced zone is a UI-only refinement; the engine has no such notion.
 
 // A "perfect match" sits within this share of the threshold.
-export const PERFECT_SHARE = 1 / 3
+const PERFECT_SHARE = 1 / 3
 
 export type BottleneckStatus = 'balanced' | 'cpu-bound' | 'gpu-bound' | 'unknown'
 
@@ -48,34 +48,7 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
   return { status, cpuScore, gpuScore, gap, perfect }
 }
 
-export const STATUS_LABEL: Record<BottleneckStatus, string> = {
-  balanced: 'Balanced',
-  'cpu-bound': 'CPU bottleneck',
-  'gpu-bound': 'GPU bottleneck',
-  unknown: 'Not enough data',
-}
-
-export const STATUS_BLURB: Record<BottleneckStatus, string> = {
-  balanced: 'Processor and graphics card are a good match. Neither holds the other back.',
-  'cpu-bound': 'The graphics card is much stronger than the processor. In games, the processor will hold it back.',
-  'gpu-bound': 'The processor is much stronger than the graphics card. In games, the graphics card will set the speed.',
-  unknown: 'We need both a processor and a graphics card to judge the balance.',
-}
-
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
-
-// Percent along the balance meter: 50 = equal, the middle third (±threshold) is the balanced zone,
-// right = the CPU outclasses the GPU (gpu-bound), left = cpu-bound.
-export function balancePosition(cpuScore: number, gpuScore: number, threshold: number): number {
-  return clamp(50 + ((cpuScore - gpuScore) / (3 * threshold)) * 50, 2, 98)
-}
-
-// A partial build can lack the GPU; "Not enough data" would hide that.
-export function balanceLabel(reading: BottleneckReading): string {
-  return reading.status === 'unknown' && reading.gpuScore === null && reading.cpuScore !== null
-    ? 'No GPU in build'
-    : STATUS_LABEL[reading.status]
-}
 
 export type BalanceZone = 'cpu-weak' | 'balanced' | 'gpu-weak'
 export interface BalanceVerdict {

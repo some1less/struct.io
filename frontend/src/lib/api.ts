@@ -1,19 +1,7 @@
-import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type { AppConfig, ComponentDto, RecommendationRequest, RecommendationResult } from './types'
 
 // The dockerized API serves on :8080 (compose.yaml); override with VITE_API_BASE (e.g. :5165 for `dotnet run`).
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8080'
-
-export const PURPOSE_LABEL: Record<Purpose, string> = {
-  Gaming: 'Gaming',
-  Work: 'Work',
-  Office: 'Office',
-}
-
-export const PURPOSE_DEFAULT_BUDGET: Record<Purpose, number> = {
-  Gaming: 9000,
-  Work: 12000,
-  Office: 3500,
-}
 
 // The engine refused the request and said why; anything else is a server or network failure.
 export class RequestRejected extends Error {}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceLabel, balancePosition, balanceUnknownText, balanceVerdict, readBottleneck } from './bottleneck'
+import { balanceUnknownText, balanceVerdict, readBottleneck } from './bottleneck'
 import { buildRows } from './build'
 import { result, slot } from './test-fixtures'
 import type { RecommendationResult } from './types'
@@ -64,26 +64,6 @@ describe('perfect match', () => {
     const work = { ...pair(0.58, 0.57), purpose: 'Work' as const }
     expect(readBottleneck(work, 0.15, ['Gaming', 'Work'])).not.toBeNull()
     expect(readBottleneck(work, 0.15, ['Gaming'])).toBeNull()
-  })
-})
-
-describe('balancePosition', () => {
-  it('puts equal parts in the middle and the threshold on the zone edges', () => {
-    expect(balancePosition(0.7, 0.7, 0.15)).toBe(50)
-    expect(balancePosition(0.85, 0.7, 0.15)).toBeCloseTo(100 * (2 / 3))
-    expect(balancePosition(0.7, 0.85, 0.15)).toBeCloseTo(100 / 3)
-  })
-  it('keeps the marker on the track for large gaps', () => {
-    expect(balancePosition(1, 0, 0.15)).toBe(98)
-    expect(balancePosition(0, 1, 0.15)).toBe(2)
-  })
-})
-
-describe('balanceLabel', () => {
-  it('says the GPU is missing instead of "Not enough data"', () => {
-    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('No GPU in build')
-    expect(balanceLabel(readBottleneck(resultWith({}), 0.15, ['Gaming'])!)).toBe('Not enough data')
-    expect(balanceLabel(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.8 }), 0.15, ['Gaming'])!)).toBe('Balanced')
   })
 })
 
