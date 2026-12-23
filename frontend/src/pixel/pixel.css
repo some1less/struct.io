@@ -1,11 +1,6 @@
 /* Declares Tailwind's order first, so this file may load before it and utilities still win. */
 @layer theme, base, components, utilities;
 
-@font-face {
-  font-family: 'Ark Pixel';
-  src: url('./ark-pixel.woff2') format('woff2');
-}
-
 @layer components {
   .px-icon {
     display: block;

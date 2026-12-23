@@ -1,8 +1,11 @@
+import fontUrl from './ark-pixel.woff2'
 import type { Cell } from './cells'
 import { drawLayers, drawRest, LAYERS_MS, PHRASES, type Grid, type Put } from './headline'
 import { createLoop, watchReducedMotion } from './motion'
 
 const FONT = 'Ark Pixel'
+// Not an @font-face rule: Safari can miss the rule on the first load, and the headline is then drawn in a fallback font.
+const font = new FontFace(FONT, `url(${fontUrl})`)
 const EM = 10 // design pixels per em: one cell of the bitmap grid
 const SAMPLE = 8 // canvas pixels per cell while reading a glyph
 const UP = 13
@@ -149,12 +152,17 @@ export function createHeadline(canvas: HTMLCanvasElement) {
   }
 
   window.addEventListener('resize', layout)
-  document.fonts.load(`${EM * SAMPLE}px "${FONT}"`).then(() => {
-    if (destroyed) return
-    text = typeset()
-    layout()
-    sync()
-  })
+  font.load().then(
+    () => {
+      if (destroyed) return
+      document.fonts.add(font)
+      text = typeset()
+      layout()
+      sync()
+    },
+    // Without the font the canvas stays empty; the h1 still has its text for screen readers.
+    () => {},
+  )
 
   return {
     setPaused(next: boolean) {
