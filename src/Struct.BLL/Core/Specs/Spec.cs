@@ -32,6 +32,7 @@ public static class Spec
     public const string Speed = "Speed";
     public const string Modules = "Modules";
     public const string Interface = "Interface";
+    public const string DiskMark = "DiskMark";
 
     // PSU
     public const string Wattage = "Wattage";

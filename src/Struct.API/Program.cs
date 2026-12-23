@@ -20,10 +20,11 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Permissive dev CORS so the Vite frontend (the recommendation visualizer) can call the API directly.
+// The Vite frontend calls the API directly from the same machine, on whatever port it got.
 builder.Services.AddCors(options =>
     options.AddPolicy("frontend", policy =>
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+        policy.SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback)
+            .AllowAnyHeader().AllowAnyMethod()));
 
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
 dataSourceBuilder.EnableDynamicJson(); // fixing error for casting Dictionary within the Postgres
@@ -108,8 +109,7 @@ using (var scope = app.Services.CreateScope())
         app.Configuration["Seeding:CatalogPath"] ?? throw new InvalidOperationException("Missing config 'Seeding:CatalogPath'."));
 
     await services.GetRequiredService<DatabaseSeeder>()
-        .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>(),
-            services.GetRequiredService<ScoringSettings>().Storage);
+        .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>());
 }
 
 if (app.Environment.IsDevelopment())

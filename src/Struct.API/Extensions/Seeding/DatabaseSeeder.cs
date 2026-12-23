@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Struct.API.Extensions.Seeding.Parsers;
-using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Context;
 using Struct.DAL.Models;
@@ -29,13 +29,16 @@ public class DatabaseSeeder
         _logger = logger;
     }
 
-    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null,
-        StorageScoringSettings? storage = null)
+    public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null)
     {
         // Never delete here: BuildComponent → Component cascades, so a reseed would wipe every SavedBuild.
-        if (_context.Components.Any()) return;
+        if (await _context.Components.AnyAsync())
+        {
+            await WarnStoredSsdsWithoutDiskMarkAsync();
+            return;
+        }
 
-        var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks, storage);
+        var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks);
 
         /* save in batches to prevent database lockups */
         for (int i = 0; i < uniqueComponents.Count; i += BatchSize)
@@ -58,8 +61,8 @@ public class DatabaseSeeder
         return await File.ReadAllTextAsync(path);
     }
 
-    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts PassMark or the interface table does not know are logged.</summary>
-    public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks, StorageScoringSettings? storage = null)
+    /// <summary>Parsed, de-duplicated by name, what gets seeded; parts without a PassMark score are logged.</summary>
+    public List<Component> PrepareCatalog(string json, IBenchmarkProvider? benchmarks)
     {
         var components = ParseCatalog(json).DistinctBy(c => c.Name).ToList();
         // An API that starts on an empty catalog looks healthy and then fails every recommendation.
@@ -67,16 +70,21 @@ public class DatabaseSeeder
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
         foreach (var part in components.Where(c => benchmarks?.Matches(c) == false))
             _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", part.Name);
-        if (storage != null)
-            WarnUnknownInterfaces(components, storage);
+        foreach (var part in components.Where(LacksDiskMark))
+            _logger.LogWarning("No DiskMark for {Name}; it scores like a hard disk.", part.Name);
         return components;
     }
 
-    private void WarnUnknownInterfaces(IEnumerable<Component> components, StorageScoringSettings storage)
+    private static bool LacksDiskMark(Component part) =>
+        part.Category == Category.Ssd && SpecReader.GetNumber(part.TechnicalSpecs, Spec.DiskMark, 0) <= 0;
+
+    private async Task WarnStoredSsdsWithoutDiskMarkAsync()
     {
-        foreach (var part in components.Where(c => c.Category is Category.Ssd or Category.Hdd && storage.BandwidthGBps(c) == null))
-            _logger.LogWarning("Unknown storage interface '{Interface}' for {Name}; it scores like a hard disk.",
-                SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim(), part.Name);
+        // Filtered in memory: a jsonb dictionary lookup may not translate to SQL.
+        var ssds = await _context.Components.AsNoTracking().Where(c => c.Category == Category.Ssd).ToListAsync();
+        var count = ssds.Count(LacksDiskMark);
+        if (count > 0)
+            _logger.LogWarning("{Count} SSDs in the database have no DiskMark and score like hard disks; recreate the database volume to load the new catalog.", count);
     }
 
     public List<Component> ParseCatalog(string json)
