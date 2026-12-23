@@ -7,7 +7,6 @@ import { formatPln } from '@/lib/format'
 import type { AppConfig, ComponentDto } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { PixelPurpose } from '@/pixel/palette'
-import type { Point } from '@/pixel/wave'
 
 const group = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ')
 
@@ -27,7 +26,7 @@ export function BuildForm({
 }: {
   config: AppConfig | null
   purpose: PixelPurpose
-  onPurpose: (purpose: PixelPurpose, from: Point) => void
+  onPurpose: (purpose: PixelPurpose) => void
   /** 0 means an empty field. */
   budget: number
   onBudget: (budget: number) => void

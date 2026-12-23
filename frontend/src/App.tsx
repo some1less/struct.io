@@ -31,7 +31,7 @@ export default function App() {
   const budgetRef = useRef<HTMLInputElement>(null)
   const [answerRef, glideToAnswer] = useGlide(loading, built ?? failure)
 
-  const changed = built && !loading ? changedInputs(built.request, toRequest({ budget, purpose, pins })) : null
+  const changed = built && !loading ? changedInputs(toRequest(built.input), toRequest({ budget, purpose, pins })) : null
 
   function editBudget() {
     budgetRef.current?.focus()
@@ -56,18 +56,18 @@ export default function App() {
     toggle?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
   }
 
-  function choosePurpose(next: PixelPurpose, from: Point) {
-    setWaveFrom(from)
+  // The wave starts at the centre of the chosen tile.
+  function choosePurpose(next: PixelPurpose) {
+    const tile = document.getElementById(`purpose-${next}`)!.getBoundingClientRect()
+    setWaveFrom({ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 })
     setPurpose(next)
   }
 
   function undo() {
     if (!built) return
-    const previous = built.request.purpose as PixelPurpose
-    const tile = document.getElementById(`purpose-${previous}`)!.getBoundingClientRect()
-    choosePurpose(previous, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 })
-    setBudget(built.request.budget)
-    setPins(built.pins)
+    choosePurpose(built.input.purpose)
+    setBudget(built.input.budget)
+    setPins(built.input.pins)
     document.getElementById('build')?.focus({ preventScroll: true })
   }
 
@@ -103,7 +103,7 @@ export default function App() {
           {built && config ? (
             <BuildResult
               result={built.result}
-              purpose={built.request.purpose as PixelPurpose}
+              purpose={built.input.purpose}
               config={config}
               onChangeBudget={editBudget}
             />

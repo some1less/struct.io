@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
 import { pinsTotal } from './pins'
-import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type { PixelPurpose } from '@/pixel/palette'
+import type { AppConfig, ComponentDto, RecommendationRequest, RecommendationResult } from './types'
 
 export interface BuildInput {
   budget: number
-  purpose: Purpose
+  purpose: PixelPurpose
   pins: ComponentDto[]
 }
 
@@ -23,7 +24,7 @@ export interface BuildFailure {
 }
 
 interface Outcome {
-  built: { request: RecommendationRequest; pins: ComponentDto[]; result: RecommendationResult } | null
+  built: { input: BuildInput; result: RecommendationResult } | null
   failure: BuildFailure | null
 }
 
@@ -55,7 +56,7 @@ export function useBuild() {
         return getRecommendation(request)
       })
       .then(
-        (result) => settle({ built: { request, pins: input.pins, result }, failure: null }),
+        (result) => settle({ built: { input, result }, failure: null }),
         (e: unknown) =>
           settle({
             built: null,
