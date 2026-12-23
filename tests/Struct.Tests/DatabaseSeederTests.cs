@@ -122,24 +122,22 @@ public class DatabaseSeederTests
     }
 
     [Fact]
-    public void PrepareCatalog_WarnsOnlyAboutStorageInterfacesTheTableDoesNotKnow()
+    public void PrepareCatalog_WarnsAboutSsdsWithoutADiskMark_AndKeepsBothDiskMarkKeys()
     {
         var log = new WarningLog();
         var seeder = new DatabaseSeeder(new AppDbContext(new DbContextOptions<AppDbContext>()), [new StorageParser()], log);
         const string json = """
             [
-              { "Category": "Ssd", "Name": "Known", "PricePln": "1", "TechnicalSpecs": { "Interface": "pcie nvme 4.0 x4" } },
-              { "Category": "Ssd", "Name": "Unknown", "PricePln": "1", "TechnicalSpecs": { "Interface": "PCIe 4.0 NVMe" } },
+              { "Category": "Ssd", "Name": "Marked", "PricePln": "1", "TechnicalSpecs": { "DiskMark": "20000", "DiskMarkEstimated": "True" } },
               { "Category": "Ssd", "Name": "Bare", "PricePln": "1", "TechnicalSpecs": {} },
-              { "Category": "Hdd", "Name": "Disk", "PricePln": "1", "TechnicalSpecs": { "Type": "HDD", "Interface": "SATA" } }
+              { "Category": "Hdd", "Name": "Disk", "PricePln": "1", "TechnicalSpecs": { "Type": "HDD" } }
             ]
             """;
 
-        seeder.PrepareCatalog(json, null, TestConfig.Scoring.Storage);
+        var parts = seeder.PrepareCatalog(json, null);
 
-        Assert.Collection(log.Messages,
-            m => Assert.Contains("'PCIe 4.0 NVMe' for Unknown", m),
-            m => Assert.Contains("'(null)' for Bare", m));
+        Assert.Equal([Spec.DiskMark, Spec.DiskMarkEstimated], parts[0].TechnicalSpecs.Keys);
+        Assert.Contains("for Bare", Assert.Single(log.Messages));
     }
 
     private sealed class WarningLog : ILogger<DatabaseSeeder>

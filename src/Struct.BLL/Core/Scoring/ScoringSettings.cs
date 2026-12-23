@@ -1,6 +1,3 @@
-using Struct.BLL.Core.Specs;
-using Struct.DAL.Models;
-
 namespace Struct.BLL.Core.Scoring;
 
 public record ScoringSettings
@@ -64,38 +61,25 @@ public record RamScoringSettings
     }
 }
 
-/// <summary>Speed is log-scaled from <see cref="HddBandwidthGBps"/> up to the fastest interface in the table; an unknown interface scores 0 speed.</summary>
+/// <summary>Speed is log-scaled PassMark Disk Mark, from <see cref="HddDiskMark"/> (speed 0) to <see cref="ReferenceDiskMark"/> (speed 1).</summary>
 public record StorageScoringSettings
 {
     public Dictionary<Purpose, double> SpeedShare { get; init; } = new();
-    public double HddBandwidthGBps { get; init; }
-    public Dictionary<string, double> InterfaceBandwidthGBps { get; init; } = new();
+    public double HddDiskMark { get; init; }
+    public double ReferenceDiskMark { get; init; }
     public double CapBaseGb { get; init; }
     public double CapLogSpan { get; init; }
-
-    /// <summary>An HDD has the HDD bandwidth, whatever its interface says; null for a missing or unknown interface.</summary>
-    public double? BandwidthGBps(Component part)
-    {
-        if (SpecReader.GetString(part.TechnicalSpecs, Spec.Type)?.Trim().Equals("HDD", StringComparison.OrdinalIgnoreCase) == true)
-            return HddBandwidthGBps;
-        var name = SpecReader.GetString(part.TechnicalSpecs, Spec.Interface)?.Trim();
-        return InterfaceBandwidthGBps.Where(i => i.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .Select(i => (double?)i.Value).FirstOrDefault();
-    }
 
     internal void Validate()
     {
         foreach (var purpose in Enum.GetValues<Purpose>())
             ScoringSettings.Share(SpeedShare.GetValueOrDefault(purpose), $"Storage:SpeedShare:{purpose}");
-        ScoringSettings.Positive(HddBandwidthGBps, "Storage:HddBandwidthGBps");
+        ScoringSettings.Positive(HddDiskMark, "Storage:HddDiskMark");
+        ScoringSettings.Positive(ReferenceDiskMark, "Storage:ReferenceDiskMark");
+        if (ReferenceDiskMark <= HddDiskMark)
+            throw new InvalidOperationException("Engine:Scoring needs Storage:ReferenceDiskMark above Storage:HddDiskMark.");
         ScoringSettings.Positive(CapBaseGb, "Storage:CapBaseGb");
         ScoringSettings.Positive(CapLogSpan, "Storage:CapLogSpan");
-        if (InterfaceBandwidthGBps.Count == 0) throw new InvalidOperationException("Engine:Scoring needs Storage:InterfaceBandwidthGBps.");
-        foreach (var (name, bandwidth) in InterfaceBandwidthGBps)
-        {
-            ScoringSettings.Positive(bandwidth, $"Storage:InterfaceBandwidthGBps:{name}");
-            if (bandwidth <= HddBandwidthGBps) throw new InvalidOperationException($"Engine:Scoring needs {name} above the HDD bandwidth.");
-        }
     }
 }
 

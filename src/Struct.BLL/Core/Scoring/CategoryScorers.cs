@@ -55,21 +55,20 @@ public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
 }
 
 /// <summary>
-/// Source: the Type, Interface and Capacity specs. Speed share (per purpose) × interface bandwidth (log-scaled; HDD at its own
-/// bandwidth, unknown interface 0) + the rest × capacity (log-scaled).
+/// Source: the DiskMark and Capacity specs. Speed share (per purpose) × Disk Mark (log-scaled; 0 for an HDD or a missing mark)
+/// + the rest × capacity (log-scaled).
 /// </summary>
 public sealed class StorageScorer(Category category, ScoringSettings settings) : ICategoryScorer
 {
     private readonly StorageScoringSettings _s = settings.Storage;
-    private readonly double _speedSpan = Math.Log2(settings.Storage.InterfaceBandwidthGBps.Values.Max() / settings.Storage.HddBandwidthGBps);
+    private readonly double _speedSpan = Math.Log2(settings.Storage.ReferenceDiskMark / settings.Storage.HddDiskMark);
 
     public Category Category => category;
 
     public double Score(Component component, Purpose purpose)
     {
-        double hdd = _s.HddBandwidthGBps;
-        double bandwidth = _s.BandwidthGBps(component) ?? 0;
-        double speed = Curve.Log(bandwidth, hdd, _speedSpan);
+        double mark = category == Category.Hdd ? 0 : SpecReader.GetNumber(component.TechnicalSpecs, Spec.DiskMark, 0);
+        double speed = Curve.Log(mark, _s.HddDiskMark, _speedSpan);
         double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), _s.CapBaseGb, _s.CapLogSpan);
         double share = _s.SpeedShare[purpose];
         return share * speed + (1 - share) * cap;

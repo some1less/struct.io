@@ -23,5 +23,6 @@ public class StorageParser : IComponentParser
     }
 
     public Dictionary<string, string> ParseSpecs(JsonNode root) =>
-        SpecCopy.Present(root, Spec.Capacity, Spec.FormFactor, Spec.Interface, Spec.Type);
+        SpecCopy.Present(root, Spec.Capacity, Spec.FormFactor, Spec.Interface, Spec.Type,
+            Spec.DiskMark, Spec.DiskMarkEstimated);
 }

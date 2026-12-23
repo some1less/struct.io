@@ -28,12 +28,12 @@ SHEETS = {
     "Psu": ["Wattage", "FormFactor", "Efficiency", "Modular"],
     "Case": ["FormFactor", "MaxGpuLength", "MaxCoolerHeight", "SupportedMotherboards", "SidePanel"],
     "Cooler": ["CpuSockets", "Height", "WaterCooled", "RadiatorSize"],
-    "Ssd": ["Capacity", "FormFactor", "Interface"],
+    "Ssd": ["Capacity", "FormFactor", "Interface", "DiskMark", "DiskMarkEstimated"],
     "Hdd": ["Capacity", "FormFactor", "Interface"],
 }
 NUMERIC = {"Cores", "Threads", "BaseClock", "BoostClock", "TDP", "VRAM", "CoreClock", "Length", "MaxRam",
            "RamSlots", "Capacity", "Speed", "Modules", "Wattage", "MaxGpuLength", "MaxCoolerHeight", "Height",
-           "RadiatorSize"}
+           "RadiatorSize", "DiskMark"}
 REQUIRED = {"Name", "Brand", "PriceSource", "SourceUrl"}
 # StorageParser tells SSD from HDD by Type; the sheet already says which.
 FIXED_SPECS = {"Ssd": {"Type": "SSD"}, "Hdd": {"Type": "HDD"}}

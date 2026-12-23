@@ -70,61 +70,58 @@ public class PerformanceScorerTests
         Assert.Equal(scorer.CalculateScore(Kit("32", "6000"), Purpose.Work), scorer.CalculateScore(Kit("32", "DDR5-6000"), Purpose.Work), precision: 6);
     }
 
-    private static Component Drive(Category category, string type, string iface, string gb) =>
-        ComponentBuilder.New(category, "drive").Spec("Type", type).Spec("Interface", iface).Spec("Capacity", gb);
+    private static Component Drive(Category category, string type, string gb, string mark = "") =>
+        ComponentBuilder.New(category, "drive").Spec("Type", type).Spec("Capacity", gb).Spec("DiskMark", mark);
 
     [Fact]
     public void Storage_WeighsSpeedAndCapacity_ByPurpose()
     {
         var scorer = Scorer();
-        var nvme2Tb = Drive(Category.Ssd, "SSD", "PCIe NVMe 4.0 x4", "2000");
-        var sata1Tb = Drive(Category.Ssd, "SSD", "2,5\" SATA", "1000");
-        double nvmeSpeed = Math.Log2(7.9 / 0.25) / Math.Log2(15.8 / 0.25), sataSpeed = Math.Log2(0.6 / 0.25) / Math.Log2(15.8 / 0.25);
+        var fast2Tb = Drive(Category.Ssd, "SSD", "2000", "40000");
+        var slow1Tb = Drive(Category.Ssd, "SSD", "1000", "4000");
+        double fastSpeed = Math.Log2(40000 / 1000.0) / Math.Log2(90), slowSpeed = Math.Log2(4000 / 1000.0) / Math.Log2(90);
         double cap2Tb = Math.Log2(2000 / 250.0) / 7, cap1Tb = Math.Log2(1000 / 250.0) / 7;
 
-        Assert.Equal(0.7 * nvmeSpeed + 0.3 * cap2Tb, scorer.CalculateScore(nvme2Tb, Purpose.Gaming), precision: 6);
-        Assert.Equal(0.3 * nvmeSpeed + 0.7 * cap2Tb, scorer.CalculateScore(nvme2Tb, Purpose.Work), precision: 6);
-        Assert.Equal(0.7 * sataSpeed + 0.3 * cap1Tb, scorer.CalculateScore(sata1Tb, Purpose.Office), precision: 6);
+        Assert.Equal(0.7 * fastSpeed + 0.3 * cap2Tb, scorer.CalculateScore(fast2Tb, Purpose.Gaming), precision: 6);
+        Assert.Equal(0.3 * fastSpeed + 0.7 * cap2Tb, scorer.CalculateScore(fast2Tb, Purpose.Work), precision: 6);
+        Assert.Equal(0.7 * slowSpeed + 0.3 * cap1Tb, scorer.CalculateScore(slow1Tb, Purpose.Office), precision: 6);
         foreach (var purpose in Enum.GetValues<Purpose>())
-            Assert.True(scorer.CalculateScore(nvme2Tb, purpose) > scorer.CalculateScore(sata1Tb, purpose));
+            Assert.True(scorer.CalculateScore(fast2Tb, purpose) > scorer.CalculateScore(slow1Tb, purpose));
     }
 
     [Fact]
     public void Storage_Hdd_HasZeroSpeed_AndScoresCapacityOnly_InTheHddCategoryToo()
     {
         var scorer = Scorer();
-        var hdd = Drive(Category.Hdd, "HDD", "SATA III (6.0 Gb/s) - 1 szt.", "4000");
+        var hdd = Drive(Category.Hdd, "HDD", "4000");
 
         Assert.Equal(0.3 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(hdd, Purpose.Gaming), precision: 6);
         Assert.Equal(0.7 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(hdd, Purpose.Work), precision: 6);
     }
 
     [Fact]
-    public void Storage_SataIII_ScoresAsSata_WhateverTheCaseAndSpaces()
+    public void Storage_SameInterfaceAndCapacity_RanksByDiskMark()
     {
-        double Score(string iface) => Scorer().CalculateScore(Drive(Category.Ssd, "SSD", iface, "1000"), Purpose.Gaming);
+        double Score(string mark) => Scorer().CalculateScore(ComponentBuilder.New(Category.Ssd, "d")
+            .Spec("Interface", "PCIe NVMe 4.0 x4").Spec("Capacity", "1000").Spec("DiskMark", mark), Purpose.Gaming);
 
-        Assert.Equal(Score("2,5\" SATA"), Score(" sata iii (6 gb/s) "), precision: 6);
-        Assert.True(Score(" sata iii (6 gb/s) ") > Score("mystery bus"));
+        Assert.True(Score("40000") > Score("20000"));
     }
 
     [LocalCatalogFact]
-    public void RealCatalog_EverySsdInterface_HasABandwidth()
+    public void RealCatalog_EverySsd_HasADiskMark()
     {
-        var known = TestConfig.Scoring.Storage.InterfaceBandwidthGBps.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), "data/clean_database.json").Catalog;
 
-        var used = catalog.Where(c => c.Category == Category.Ssd)
-            .Select(c => SpecReader.GetString(c.TechnicalSpecs, Spec.Interface)?.Trim()).OfType<string>().Distinct();
-
-        Assert.All(used, i => Assert.Contains(i, known));
+        Assert.All(catalog.Where(c => c.Category == Category.Ssd),
+            c => Assert.True(SpecReader.GetNumber(c.TechnicalSpecs, Spec.DiskMark, 0) > 0, c.Name));
     }
 
     [Fact]
-    public void Storage_UnknownOrMissingInterface_HasZeroSpeed_AndCapacityIsCapped()
+    public void Storage_MissingDiskMark_HasZeroSpeed_AndCapacityIsCapped()
     {
         var scorer = Scorer();
-        Assert.Equal(0.3 * Math.Log2(1000 / 250.0) / 7, scorer.CalculateScore(Drive(Category.Ssd, "SSD", "mystery bus", "1000"), Purpose.Gaming), precision: 6);
+        Assert.Equal(0.3 * Math.Log2(1000 / 250.0) / 7, scorer.CalculateScore(Drive(Category.Ssd, "SSD", "1000"), Purpose.Gaming), precision: 6);
         Assert.Equal(0.3, scorer.CalculateScore(ComponentBuilder.New(Category.Ssd, "d").Spec("Capacity", "64000"), Purpose.Gaming), precision: 6);
         Assert.Equal(0, scorer.CalculateScore(Part(Category.Ssd), Purpose.Gaming));
     }
@@ -217,7 +214,8 @@ public class PerformanceScorerTests
     {
         var shipped = TestConfig.Scoring;
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { SpeedShare = new() { [Purpose.Gaming] = 0.7 } } }).Validated());
-        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { InterfaceBandwidthGBps = new() } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { HddDiskMark = 0 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { ReferenceDiskMark = shipped.Storage.HddDiskMark } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { ReferenceMhz = -1 } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { EnoughGb = new() { [Purpose.Gaming] = 32 } } }).Validated());
     }
@@ -251,8 +249,8 @@ public class PerformanceScorerTests
 
         Assert.Same(shipped, shipped.Validated());
         Assert.Equal(0.7, shipped.Storage.SpeedShare[Purpose.Gaming]);
-        Assert.Equal(15.8, shipped.Storage.InterfaceBandwidthGBps["PCIe NVMe 5.0 x4"]);
-        Assert.Equal(0.6, shipped.Storage.InterfaceBandwidthGBps["2,5\" SATA"]);
+        Assert.Equal(1000, shipped.Storage.HddDiskMark);
+        Assert.Equal(90000, shipped.Storage.ReferenceDiskMark);
     }
 
     [Fact]

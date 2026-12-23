@@ -63,6 +63,19 @@ def test_converts_rows_to_seeder_json(tmp_path):
                                             "Type": "HDD"}
 
 
+def test_ssd_disk_mark_columns_are_written_and_validated(tmp_path):
+    ssd = [header("Ssd"), row("Real", specs=[1000, "M.2", None, 20000, None]),
+           row("Estimated", specs=[1000, "M.2", None, 10000, True]),
+           row("Unmarked", specs=[1000, "M.2", None, None, None])]
+
+    specs = [c["TechnicalSpecs"] for c in convert(make_book(tmp_path, Ssd=ssd), SNAPSHOT)]
+
+    assert [(s.get("DiskMark"), s.get("DiskMarkEstimated")) for s in specs] == [
+        ("20000", None), ("10000", "True"), (None, None)]
+    bad = make_book(tmp_path, Ssd=[header("Ssd"), row("Bad", specs=[1000, "M.2", None, "fast", None])])
+    assert errors_of(bad) == ["Ssd, row 2: DiskMark must be a number without units, got 'fast'"]
+
+
 def test_row_snapshot_date_overrides_the_global_one_and_blank_falls_back(tmp_path):
     cols = header("Psu") + ["SnapshotDate"]
     path = make_book(tmp_path, Psu=[cols, row("Old", specs=[500, "ATX", None, None]) + [None],

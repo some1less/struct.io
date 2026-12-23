@@ -108,8 +108,7 @@ using (var scope = app.Services.CreateScope())
         app.Configuration["Seeding:CatalogPath"] ?? throw new InvalidOperationException("Missing config 'Seeding:CatalogPath'."));
 
     await services.GetRequiredService<DatabaseSeeder>()
-        .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>(),
-            services.GetRequiredService<ScoringSettings>().Storage);
+        .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>());
 }
 
 if (app.Environment.IsDevelopment())
