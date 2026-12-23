@@ -42,12 +42,12 @@ def parse_mark(value):
     return int(mark) if mark > 0 else None
 
 
-def row_count(path):
-    """Data rows of an existing table; 0 when there is none."""
+def complete_rows(path):
+    """Rows of an existing table with every mark present; 0 when there is no table."""
     if not os.path.exists(path):
         return 0
     with open(path, newline="", encoding="utf-8") as f:
-        return max(sum(1 for _ in csv.reader(f)) - 1, 0)
+        return sum(1 for row in list(csv.reader(f))[1:] if row and all(row))
 
 
 def fetch(kind):
@@ -72,9 +72,9 @@ def fetch(kind):
             table.append([name] + ["" if v is None else v for v in values])
 
     out_path = os.path.join(OUT_DIR, out_file)
-    old = row_count(out_path)
-    if not table or len(table) < old / 2:
-        raise SystemExit(f"{kind.upper()}: the response has {len(table)} usable rows, {out_file} has {old}. Nothing written.")
+    old, new = complete_rows(out_path), sum(1 for row in table if all(row))
+    if not new or new < old / 2:
+        raise SystemExit(f"{kind.upper()}: the response has {new} complete rows, {out_file} has {old}. Nothing written.")
     with open(out_path + ".tmp", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow([name_col] + [header for _, header in marks])

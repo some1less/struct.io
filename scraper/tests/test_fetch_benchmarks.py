@@ -65,6 +65,29 @@ def test_fetch_keeps_the_old_table_on_a_bad_response(monkeypatch, tmp_path, usab
     assert list(tmp_path.iterdir()) == [out]
 
 
+def test_fetch_keeps_the_old_table_when_the_second_mark_is_gone(monkeypatch, tmp_path):
+    out = tmp_path / "CPU_benchmark_v4.csv"
+    out.write_text("cpuName,cpuMark,threadMark\nA,1,1\nB,2,2\n", encoding="utf-8")
+    rows = [{"name": name, "cpumark": "10"} for name in ("C", "D")]
+    monkeypatch.setattr(fb.urllib.request, "build_opener", lambda *handlers: FakeOpener(rows))
+    monkeypatch.setattr(fb, "OUT_DIR", str(tmp_path))
+
+    with pytest.raises(SystemExit):
+        fb.fetch("cpu")
+
+    assert out.read_text(encoding="utf-8") == "cpuName,cpuMark,threadMark\nA,1,1\nB,2,2\n"
+
+
+def test_fetch_creates_no_table_from_an_empty_first_response(monkeypatch, tmp_path):
+    monkeypatch.setattr(fb.urllib.request, "build_opener", lambda *handlers: FakeOpener([]))
+    monkeypatch.setattr(fb, "OUT_DIR", str(tmp_path))
+
+    with pytest.raises(SystemExit):
+        fb.fetch("gpu")
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_fetch_replaces_the_table_with_half_as_many_rows_or_more(monkeypatch, tmp_path):
     out = tmp_path / "GPU_benchmarks_v7.csv"
     out.write_text("gpuName,G3Dmark\nA,1\nB,2\n", encoding="utf-8")
