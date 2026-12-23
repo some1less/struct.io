@@ -61,12 +61,15 @@ public record RamScoringSettings
     }
 }
 
-/// <summary>Speed is log-scaled PassMark Disk Mark, from <see cref="HddDiskMark"/> (speed 0) to <see cref="ReferenceDiskMark"/> (speed 1).</summary>
+/// <summary>Speed is log-scaled PassMark Disk Mark, from <see cref="HddDiskMark"/> (speed 0) to <see cref="ReferenceDiskMark"/> (speed 1).
+/// Speed and capacity score no more above EnoughDiskMark and EnoughGb, so the money goes to other slots. As for RAM, the scales do not end there.</summary>
 public record StorageScoringSettings
 {
     public Dictionary<Purpose, double> SpeedShare { get; init; } = new();
     public double HddDiskMark { get; init; }
     public double ReferenceDiskMark { get; init; }
+    public double EnoughDiskMark { get; init; }
+    public double EnoughGb { get; init; }
     public double CapBaseGb { get; init; }
     public double CapLogSpan { get; init; }
 
@@ -78,8 +81,13 @@ public record StorageScoringSettings
         ScoringSettings.Positive(ReferenceDiskMark, "Storage:ReferenceDiskMark");
         if (ReferenceDiskMark <= HddDiskMark)
             throw new InvalidOperationException("Engine:Scoring needs Storage:ReferenceDiskMark above Storage:HddDiskMark.");
+        if (!(EnoughDiskMark > HddDiskMark && EnoughDiskMark <= ReferenceDiskMark))
+            throw new InvalidOperationException($"Engine:Scoring needs Storage:EnoughDiskMark above {HddDiskMark} and at most {ReferenceDiskMark}, got {EnoughDiskMark}.");
         ScoringSettings.Positive(CapBaseGb, "Storage:CapBaseGb");
         ScoringSettings.Positive(CapLogSpan, "Storage:CapLogSpan");
+        double fullGb = CapBaseGb * Math.Pow(2, CapLogSpan);
+        if (!(EnoughGb > CapBaseGb && EnoughGb <= fullGb))
+            throw new InvalidOperationException($"Engine:Scoring needs Storage:EnoughGb above {CapBaseGb} and at most {fullGb}, got {EnoughGb}.");
     }
 }
 
