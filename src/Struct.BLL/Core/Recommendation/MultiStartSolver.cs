@@ -24,18 +24,8 @@ public class MultiStartSolver : IBuildSolver
         _objective = objective;
     }
 
-    public BuildSolution Solve(BuildProblem problem)
-    {
-        BuildSolution? best = null;
-        (int, double, decimal) bestRank = default;
-        foreach (var start in Starts(problem))
-        {
-            var solution = _inner.Solve(start);
-            var rank = Rank(solution, problem);
-            if (best == null || rank.CompareTo(bestRank) > 0) (best, bestRank) = (solution, rank);
-        }
-        return best!;
-    }
+    public BuildSolution Solve(BuildProblem problem) =>
+        Starts(problem).Select(_inner.Solve).MaxBy(s => Rank(s, problem))!;
 
     // Order matters: ties keep the earlier start.
     private static IEnumerable<BuildProblem> Starts(BuildProblem problem)

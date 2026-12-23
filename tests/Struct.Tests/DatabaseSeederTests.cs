@@ -130,13 +130,16 @@ public class DatabaseSeederTests
             [
               { "Category": "Ssd", "Name": "Known", "PricePln": "1", "TechnicalSpecs": { "Interface": "pcie nvme 4.0 x4" } },
               { "Category": "Ssd", "Name": "Unknown", "PricePln": "1", "TechnicalSpecs": { "Interface": "PCIe 4.0 NVMe" } },
+              { "Category": "Ssd", "Name": "Bare", "PricePln": "1", "TechnicalSpecs": {} },
               { "Category": "Hdd", "Name": "Disk", "PricePln": "1", "TechnicalSpecs": { "Type": "HDD", "Interface": "SATA" } }
             ]
             """;
 
         seeder.PrepareCatalog(json, null, TestConfig.Scoring.Storage);
 
-        Assert.Contains("'PCIe 4.0 NVMe' for Unknown", Assert.Single(log.Messages));
+        Assert.Collection(log.Messages,
+            m => Assert.Contains("'PCIe 4.0 NVMe' for Unknown", m),
+            m => Assert.Contains("'(null)' for Bare", m));
     }
 
     private sealed class WarningLog : ILogger<DatabaseSeeder>

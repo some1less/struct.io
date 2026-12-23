@@ -38,7 +38,7 @@ public sealed class EvaluationHarness
     {
         _scorer = new(new PerformanceScorer(benchmarks, scoring));
         _benchmarks = benchmarks;
-        Catalog = catalog.Where(benchmarks.Matches).ToList();
+        Catalog = catalog;
         _recommendation = recommendation;
         _objective = objective;
         _exact = exact;
@@ -109,8 +109,10 @@ public sealed class EvaluationHarness
                     Plausibility.Check(b.Solution.Build, purpose, b.Problem.Budget, _compatibility, psuWatts,
                             b.Solution.FailedSlots.Count == 0, b.Problem, _scorer)
                         .Select(f => f with { RefProven = isExact ? (!timedOut.Contains(b.Problem.Budget)).ToString().ToLowerInvariant() : "" }));
-                var builds = solved.Select(b => (b.Problem.Budget, b.Solution.Build, b.Objective)).ToList();
-                findings.AddRange(perBuild.Concat(Plausibility.Monotonic(solverName, purpose, builds, _scorer, isExact ? timedOut : null))
+                var unprovenBudgets = isExact ? timedOut : null;
+                findings.AddRange(perBuild
+                    .Concat(Plausibility.WorseBuilds(solverName, purpose, solved.Select(b => (b.Problem.Budget, b.Solution.Build, b.Objective)), unprovenBudgets))
+                    .Concat(Plausibility.WeakerParts(solverName, purpose, solved.Select(b => (b.Problem.Budget, b.Solution.Build)), _scorer, unprovenBudgets))
                     .Select(f => f with { Solver = solverName }));
             }
         return new SanityResult(findings.OrderBy(f => f.Solver).ThenBy(f => f.Purpose).ThenBy(f => f.Budget).ToList(), checkedBuilds, unproven);

@@ -76,7 +76,7 @@ public class RecommendationEngine : IRecommendationEngine
                         Rank = 1,
                         Component = chosen.Adapt<ComponentDto>(),
                         PerformanceScore = Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(chosen, purpose)), 3),
-                        ScoreSource = _scorer.SourceOf(chosen, purpose)
+                        ScoreSource = _scorer.SourceOf(chosen)
                     }
                 }
             });
@@ -128,11 +128,11 @@ public class RecommendationEngine : IRecommendationEngine
     private (int OverallRank, int OverallCount) Rank(
         BuildSolution solution, Component chosen, IReadOnlyList<Component> candidates, Purpose purpose)
     {
-        var source = _scorer.SourceOf(chosen, purpose);
+        var source = _scorer.SourceOf(chosen);
         var chosenScore = _scorer.CalculateScore(chosen, purpose);
         var others = candidates
             .Where(x => x.Id != chosen.Id
-                        && _scorer.SourceOf(x, purpose) == source
+                        && _scorer.SourceOf(x) == source
                         && _compatibility.CheckCompatibility(solution.Build, x).IsCompatible)
             .Select(x => _scorer.CalculateScore(x, purpose))
             .ToList();

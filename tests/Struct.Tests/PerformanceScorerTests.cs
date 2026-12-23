@@ -226,13 +226,17 @@ public class PerformanceScorerTests
     [InlineData(Purpose.Gaming)]
     [InlineData(Purpose.Work)]
     [InlineData(Purpose.Office)]
-    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsNotAboveTheBase(Purpose purpose)
+    public void ScoringSettings_Validated_ThrowsWhenEnoughRamIsOutsideTheCapScale(Purpose purpose)
     {
         var ram = TestConfig.Scoring.Ram;
-        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2 })
+        var fullGb = ram.CapBaseGb * Math.Pow(2, ram.CapLogSpan);
+        ScoringSettings With(double gb) =>
+            TestConfig.Scoring with { Ram = ram with { EnoughGb = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb } } };
+
+        With(fullGb).Validated();
+        foreach (var gb in new[] { ram.CapBaseGb, ram.CapBaseGb / 2, fullGb + 1 })
         {
-            var enough = new Dictionary<Purpose, double>(ram.EnoughGb) { [purpose] = gb };
-            var broken = TestConfig.Scoring with { Ram = ram with { EnoughGb = enough } };
+            var broken = With(gb);
 
             var error = Assert.Throws<InvalidOperationException>(() => broken.Validated());
 
@@ -278,25 +282,26 @@ public class PerformanceScorerTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Scorer().CalculateScore(Part(Category.Cpu), (Purpose)42));
 
     [Theory]
-    [InlineData(Category.Cpu, Purpose.Gaming, ScoreSource.Benchmark)]
-    [InlineData(Category.Cpu, Purpose.Work, ScoreSource.Benchmark)]
-    [InlineData(Category.Gpu, Purpose.Gaming, ScoreSource.Benchmark)]
-    [InlineData(Category.Gpu, Purpose.Work, ScoreSource.Benchmark)]
-    [InlineData(Category.Ram, Purpose.Work, ScoreSource.Heuristic)]
-    [InlineData(Category.Ram, Purpose.Gaming, ScoreSource.Heuristic)]
-    [InlineData(Category.Ssd, Purpose.Office, ScoreSource.Heuristic)]
-    [InlineData(Category.Hdd, Purpose.Office, ScoreSource.Heuristic)]
-    [InlineData(Category.Cooler, Purpose.Gaming, ScoreSource.Heuristic)]
-    [InlineData(Category.Motherboard, Purpose.Gaming, ScoreSource.Heuristic)]
-    [InlineData(Category.Case, Purpose.Gaming, ScoreSource.Heuristic)]
-    [InlineData(Category.Psu, Purpose.Gaming, ScoreSource.None)]
-    [InlineData(Category.Psu, Purpose.Work, ScoreSource.None)]
-    public void SourceOf_IsBenchmark_OnlyForAPassMarkScore(Category category, Purpose purpose, ScoreSource expected)
+    [InlineData(Category.Cpu, ScoreSource.Benchmark)]
+    [InlineData(Category.Gpu, ScoreSource.Benchmark)]
+    [InlineData(Category.Ram, ScoreSource.Heuristic)]
+    [InlineData(Category.Ssd, ScoreSource.Heuristic)]
+    [InlineData(Category.Hdd, ScoreSource.Heuristic)]
+    [InlineData(Category.Cooler, ScoreSource.Heuristic)]
+    [InlineData(Category.Motherboard, ScoreSource.Heuristic)]
+    [InlineData(Category.Case, ScoreSource.Heuristic)]
+    [InlineData(Category.Psu, ScoreSource.None)]
+    public void SourceOf_IsBenchmark_OnlyForAPassMarkScore(Category category, ScoreSource expected)
     {
         var scorer = Scorer(new() { [BenchmarkMetric.CpuMultiThread] = 0.5, [BenchmarkMetric.CpuSingleThread] = 0.5, [BenchmarkMetric.Gpu] = 0.5 });
         var part = category == Category.Ram ? Kit("32", "6000") : Part(category);
-        Assert.Equal(expected, scorer.SourceOf(part, purpose));
+        Assert.Equal(expected, scorer.SourceOf(part));
     }
+
+    // PassMark knows a CPU only with both marks, so one mark is no match.
+    [Fact]
+    public void SourceOf_ACpuWithOnlyOneMark_IsNone() =>
+        Assert.Equal(ScoreSource.None, Scorer(new() { [BenchmarkMetric.CpuMultiThread] = 0.5 }).SourceOf(Part(Category.Cpu)));
 
     [Fact]
     public void SourceOf_WithoutPassMarkMatch_IsNone() =>

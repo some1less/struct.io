@@ -37,11 +37,11 @@ public class BuildObjective
     private double BottleneckPenalty(BuildContext build, Purpose purpose)
     {
         if (build.Cpu == null || build.Gpu == null) return 0;
+        // A part PassMark does not know can only be pinned: the balance cannot be judged.
+        if (_scorer.SourceOf(build.Cpu) == ScoreSource.None || _scorer.SourceOf(build.Gpu) == ScoreSource.None) return 0;
         // On the displayed (√) scale, the one the UI meter and θ are expressed in.
         double cpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Cpu, purpose));
         double gpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Gpu, purpose));
-        // 0 is a part PassMark does not know (it can only be pinned): the balance cannot be judged.
-        if (cpu == 0 || gpu == 0) return 0;
         double gap = Math.Abs(cpu - gpu);
         return Math.Max(0, gap - _settings.BottleneckThreshold);
     }

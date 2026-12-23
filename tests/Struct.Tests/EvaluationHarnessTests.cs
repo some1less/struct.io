@@ -1,4 +1,5 @@
 using Struct.BLL.Core;
+using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 using Struct.Evaluation;
@@ -120,7 +121,9 @@ public class EvaluationHarnessTests
         var catalog = EvaluationSetup.FromRepo(LocalCatalogFactAttribute.RepoRoot(), CiFixture, CiBenchmarks).Catalog;
 
         Assert.Equal(Enum.GetValues<Category>().Length, catalog.Select(c => c.Category).Distinct().Count());
-        // The harness drops parts with no mark, so these counts fail when the fixture tables lag behind the catalog.
+        // A part with no mark is never a candidate, so this fails when the fixture tables lag behind the catalog.
+        var benchmarks = BenchmarkScores.FromDirectory(Path.Combine(LocalCatalogFactAttribute.RepoRoot(), CiBenchmarks));
+        Assert.All(catalog, part => Assert.True(benchmarks.Matches(part), part.Name));
         Assert.Equal(4, catalog.Count(c => c.Category == Category.Cpu));
         Assert.Equal(5, catalog.Count(c => c.Category == Category.Gpu));
     }

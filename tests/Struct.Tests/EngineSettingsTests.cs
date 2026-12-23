@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.Tests.TestSupport;
@@ -80,21 +81,19 @@ public class EngineSettingsTests
     }
 
     [Theory]
-    [InlineData("Bronz", false)]
-    [InlineData("80+ Gold", true)]
-    [InlineData("", true)]
-    [InlineData(null, true)]
-    public void RecommendationSettings_RejectAMisspelledPsuTier_ButAllowNoFloor(string? tier, bool valid)
-    {
-        var shipped = TestConfig.Recommendation;
-        var profile = shipped.Profiles[Purpose.Work];
-        var settings = shipped with
-        {
-            Profiles = new() { [Purpose.Work] = profile with { Floors = profile.Floors with { MinPsuEfficiency = tier! } } }
-        };
+    [InlineData("Gold", PsuEfficiency.Gold)]
+    [InlineData("gold", PsuEfficiency.Gold)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void PsuFloor_BindsATierName_OrNoFloor(string? tier, PsuEfficiency? expected) =>
+        Assert.Equal(expected, BindPsuFloor(tier).MinPsuEfficiency);
 
-        var error = Record.Exception(() => settings.Validated());
+    [Fact]
+    public void PsuFloor_FailsWhileBinding_OnAMisspelledTier() =>
+        Assert.Throws<InvalidOperationException>(() => BindPsuFloor("Bronz"));
 
-        Assert.Equal(valid, error is null);
-    }
+    private static PartFloorSettings BindPsuFloor(string? tier) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Floors:MinPsuEfficiency"] = tier, ["Floors:MinRamModules"] = "2" })
+            .Build().GetSection("Floors").Get<PartFloorSettings>(o => o.ErrorOnUnknownConfiguration = true)!;
 }
