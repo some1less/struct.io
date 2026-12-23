@@ -32,7 +32,7 @@ public class DatabaseSeeder
     public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null)
     {
         // Never delete here: BuildComponent → Component cascades, so a reseed would wipe every SavedBuild.
-        if (_context.Components.Any())
+        if (await _context.Components.AnyAsync())
         {
             await WarnStoredSsdsWithoutDiskMarkAsync();
             return;
