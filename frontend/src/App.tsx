@@ -43,13 +43,17 @@ export default function App() {
     if (!budget || budgetError(budget, config?.minBudget ?? 0)) return editBudget()
     clearDropped()
     glideToAnswer()
+    // The pressed button gets disabled or replaced, which would drop the focus to body.
+    answerRef.current?.focus({ preventScroll: true })
     void build({ budget, purpose, pins })
   }
 
   function openParts() {
     setPartsOpen(true)
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    document.getElementById('my-parts')?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+    const toggle = document.getElementById('my-parts')
+    toggle?.focus({ preventScroll: true })
+    toggle?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
   }
 
   function choosePurpose(next: PixelPurpose, from: Point) {
@@ -95,7 +99,7 @@ export default function App() {
           <BuildNotice changed={changed} dropped={dropped} onUndo={undo} />
         </div>
 
-        <div ref={answerRef}>
+        <div ref={answerRef} tabIndex={-1} className="outline-none">
           {built && config ? (
             <BuildResult
               result={built.result}
