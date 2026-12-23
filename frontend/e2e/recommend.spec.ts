@@ -87,6 +87,36 @@ test('Work sends purpose Work, shows the new build and scrolls to it', async ({ 
   await expect(page.getByText(/^Work build\./)).toBeAttached()
   await expect(page.getByText(formatPln(result.actualTotalPrice), { exact: true })).toBeInViewport()
   expect(await page.evaluate<number>('scrollY')).toBeGreaterThan(0)
+  // The pressed button was disabled, yet the keyboard goes on from the answer.
+  await expect(page.locator('body')).not.toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: ROW }).first()).toBeFocused()
+})
+
+test('My parts by keyboard: add a part, then Escape closes the search and the panel', async ({ page, request }) => {
+  const part = (await catalog(request)).find((c) => c.category === 'Ram')!
+  await open(page)
+  const toggle = page.getByRole('button', { name: /^My parts/ })
+  const search = page.getByRole('combobox', { name: 'Search parts' })
+
+  await toggle.press('Enter')
+  await expect(search).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(search).toBeFocused()
+  await page.keyboard.type(part.name)
+  await expect(search).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(1)
+
+  await page.keyboard.type(part.name)
+  await expect(search).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toBeFocused()
 })
 
 test('an empty, too low or too high budget sends nothing', async ({ page, request }) => {
@@ -193,7 +223,8 @@ test('parts with different sockets do not fit; removing one fixes the build', as
   await expect(page.getByRole('heading', { name: 'Your parts do not fit together' })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText(message)
 
-  await page.getByRole('button', { name: 'Open My parts' }).click()
+  await page.getByRole('button', { name: 'Open My parts' }).press('Enter')
+  await expect(toggle).toBeFocused()
   const remove = page.getByRole('button', { name: `Remove ${board.name}` })
   await expect(remove).toBeInViewport()
   await remove.click()
