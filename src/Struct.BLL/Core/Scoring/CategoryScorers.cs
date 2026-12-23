@@ -55,8 +55,8 @@ public sealed class RamScorer(ScoringSettings settings) : ICategoryScorer
 }
 
 /// <summary>
-/// Source: the DiskMark and Capacity specs. Speed share (per purpose) × Disk Mark (log-scaled; 0 for an HDD or a missing mark)
-/// + the rest × capacity (log-scaled).
+/// Source: the DiskMark and Capacity specs. Speed share (per purpose) × Disk Mark (log-scaled; a missing mark, as on an HDD,
+/// gives 0) + the rest × capacity (log-scaled).
 /// </summary>
 public sealed class StorageScorer(Category category, ScoringSettings settings) : ICategoryScorer
 {
@@ -67,7 +67,7 @@ public sealed class StorageScorer(Category category, ScoringSettings settings) :
 
     public double Score(Component component, Purpose purpose)
     {
-        double mark = category == Category.Hdd ? 0 : SpecReader.GetNumber(component.TechnicalSpecs, Spec.DiskMark, 0);
+        double mark = SpecReader.GetNumber(component.TechnicalSpecs, Spec.DiskMark, 0);
         double speed = Curve.Log(mark, _s.HddDiskMark, _speedSpan);
         double cap = Curve.Log(SpecReader.GetNumber(component.TechnicalSpecs, Spec.Capacity, 0), _s.CapBaseGb, _s.CapLogSpan);
         double share = _s.SpeedShare[purpose];

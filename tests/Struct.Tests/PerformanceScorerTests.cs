@@ -210,7 +210,7 @@ public class PerformanceScorerTests
     }
 
     [Fact]
-    public void ScoringSettings_Validated_ThrowsOnAnIncompleteStorageTable()
+    public void ScoringSettings_Validated_ThrowsOnIncompleteOrInconsistentValues()
     {
         var shipped = TestConfig.Scoring;
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { SpeedShare = new() { [Purpose.Gaming] = 0.7 } } }).Validated());

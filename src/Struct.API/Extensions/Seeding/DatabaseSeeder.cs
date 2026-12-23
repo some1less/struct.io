@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Struct.API.Extensions.Seeding.Parsers;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.DAL.Context;
@@ -31,7 +32,11 @@ public class DatabaseSeeder
     public async Task SeedFromDirectoryAsync(string baseDirectoryPath, IBenchmarkProvider? benchmarks = null)
     {
         // Never delete here: BuildComponent → Component cascades, so a reseed would wipe every SavedBuild.
-        if (_context.Components.Any()) return;
+        if (_context.Components.Any())
+        {
+            await WarnStoredSsdsWithoutDiskMarkAsync();
+            return;
+        }
 
         var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks);
 
@@ -65,10 +70,21 @@ public class DatabaseSeeder
             throw new InvalidDataException("Seed catalog has no usable rows: each needs a known Category and a PricePln > 0.");
         foreach (var part in components.Where(c => benchmarks?.Matches(c) == false))
             _logger.LogWarning("No PassMark match for {Name}; it is never recommended.", part.Name);
-        foreach (var part in components.Where(c => c.Category == Category.Ssd
-                     && SpecReader.GetNumber(c.TechnicalSpecs, Spec.DiskMark, 0) <= 0))
+        foreach (var part in components.Where(LacksDiskMark))
             _logger.LogWarning("No DiskMark for {Name}; it scores like a hard disk.", part.Name);
         return components;
+    }
+
+    private static bool LacksDiskMark(Component part) =>
+        part.Category == Category.Ssd && SpecReader.GetNumber(part.TechnicalSpecs, Spec.DiskMark, 0) <= 0;
+
+    private async Task WarnStoredSsdsWithoutDiskMarkAsync()
+    {
+        // Filtered in memory: a jsonb dictionary lookup may not translate to SQL.
+        var ssds = await _context.Components.AsNoTracking().Where(c => c.Category == Category.Ssd).ToListAsync();
+        var count = ssds.Count(LacksDiskMark);
+        if (count > 0)
+            _logger.LogWarning("{Count} SSDs in the database have no DiskMark and score like hard disks; recreate the database volume to load the new catalog.", count);
     }
 
     public List<Component> ParseCatalog(string json)

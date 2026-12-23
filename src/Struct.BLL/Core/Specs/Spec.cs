@@ -33,7 +33,6 @@ public static class Spec
     public const string Modules = "Modules";
     public const string Interface = "Interface";
     public const string DiskMark = "DiskMark";
-    public const string DiskMarkEstimated = "DiskMarkEstimated";
 
     // PSU
     public const string Wattage = "Wattage";

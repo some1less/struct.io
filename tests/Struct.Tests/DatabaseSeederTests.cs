@@ -122,7 +122,7 @@ public class DatabaseSeederTests
     }
 
     [Fact]
-    public void PrepareCatalog_WarnsAboutSsdsWithoutADiskMark_AndKeepsBothDiskMarkKeys()
+    public void PrepareCatalog_WarnsAboutSsdsWithoutADiskMark_AndKeepsTheMark()
     {
         var log = new WarningLog();
         var seeder = new DatabaseSeeder(new AppDbContext(new DbContextOptions<AppDbContext>()), [new StorageParser()], log);
@@ -136,7 +136,7 @@ public class DatabaseSeederTests
 
         var parts = seeder.PrepareCatalog(json, null);
 
-        Assert.Equal([Spec.DiskMark, Spec.DiskMarkEstimated], parts[0].TechnicalSpecs.Keys);
+        Assert.Equal([Spec.DiskMark], parts[0].TechnicalSpecs.Keys);
         Assert.Contains("for Bare", Assert.Single(log.Messages));
     }
 
