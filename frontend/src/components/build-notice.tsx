@@ -12,8 +12,8 @@ export function BuildNotice({ changed, dropped, onUndo }: { changed: string | nu
   return (
     <div
       className={cn(
-        'flex h-[60px] items-center justify-center gap-3 text-[13px] text-muted transition-[opacity,translate,visibility] duration-300',
-        message ? 'visible opacity-100' : 'invisible -translate-y-1.5 opacity-0',
+        'flex h-[60px] items-center justify-center gap-3 text-[13px] text-muted transition-[opacity,translate] duration-300',
+        message ? 'opacity-100' : '-translate-y-1.5 opacity-0',
       )}
     >
       <p role="status">{message}</p>

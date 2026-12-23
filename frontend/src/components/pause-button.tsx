@@ -9,7 +9,6 @@ export function PauseButton({ paused, onChange }: { paused: boolean; onChange: (
   return (
     <button
       type="button"
-      aria-pressed={paused}
       onClick={() => onChange(!paused)}
       className="fixed top-5 right-5 z-20 flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-muted hover:bg-surface motion-reduce:hidden"
     >

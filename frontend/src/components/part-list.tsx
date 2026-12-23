@@ -31,8 +31,8 @@ export function PartList({
             </span>
             <span className="min-w-0 flex-1">
               <span className="text-xs text-faint">
-                {categoryLabel(row.category)}
-                {filled?.slot.isPinned && <span className="ml-1.5 font-medium text-[var(--px-accent)]">my part</span>}
+                {categoryLabel(row.category)}{' '}
+                {filled?.slot.isPinned && <span className="ml-[3px] font-medium text-[var(--px-accent)]">my part</span>}
               </span>
               <span className={`block leading-[1.3] font-medium ${filled ? '' : 'text-bad'}`}>
                 {filled ? filled.top.component.name : 'Nothing fits'}
