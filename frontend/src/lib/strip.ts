@@ -8,12 +8,10 @@ export function stripFor(
   result: RecommendationResult,
   rows: BuildRow[],
   reading: BottleneckReading | null,
-  judgesBalance: boolean,
 ): { tone: StripTone; items: { text: string; warn: boolean }[] } {
   const filled = rows.filter((r) => 'top' in r)
   const partial = filled.length < rows.length
-  // No reading although this purpose is judged: a part has no PassMark score.
-  const status = judgesBalance ? (reading?.status ?? 'unknown') : null
+  const status = reading?.status
   const weak = status === 'cpu-bound' ? 'processor' : status === 'gpu-bound' ? 'graphics card' : null
 
   const items = [

@@ -36,10 +36,10 @@ describe('readBottleneck', () => {
     expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])?.status).toBe('unknown')
   })
 
-  it('reads nothing when a part has no score', () => {
+  it('is unknown, with no score for the unscored part', () => {
     const r = resultWith({ Cpu: 0, Gpu: 0.9 })
     r.slots[0].recommendations[0].scoreSource = 'None'
-    expect(readBottleneck(r, 0.15, ['Gaming'])).toBeNull()
+    expect(readBottleneck(r, 0.15, ['Gaming'])).toMatchObject({ status: 'unknown', cpuScore: null, gpuScore: 0.9 })
   })
 })
 

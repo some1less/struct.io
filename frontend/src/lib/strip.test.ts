@@ -6,8 +6,7 @@ import type { RecommendationResult } from './types'
 import { ALL_CATEGORIES, result, slot } from './test-fixtures'
 
 function strip(r: RecommendationResult) {
-  const judges = r.purpose === 'Gaming'
-  const { tone, items } = stripFor(r, buildRows(r), readBottleneck(r, 0.15, ['Gaming']), judges)
+  const { tone, items } = stripFor(r, buildRows(r), readBottleneck(r, 0.15, ['Gaming']))
   return { tone, texts: items.map((i) => i.text), warned: items.filter((i) => i.warn).map((i) => i.text) }
 }
 const full = (scores: Record<string, number> = {}) => ALL_CATEGORIES.map((c) => slot(c, {}, { score: scores[c] ?? 0.8 }))

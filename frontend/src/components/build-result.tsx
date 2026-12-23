@@ -7,7 +7,7 @@ import { readBottleneck } from '@/lib/bottleneck'
 import { buildRows, type SlotCategory } from '@/lib/build'
 import { categoryLabel, formatPln } from '@/lib/format'
 import { stripFor } from '@/lib/strip'
-import type { AppConfig, Purpose, RecommendationResult } from '@/lib/types'
+import type { AppConfig, RecommendationResult } from '@/lib/types'
 import { purposeStyle, type PixelPurpose } from '@/pixel/palette'
 
 const listWords = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0])
@@ -26,7 +26,6 @@ export function BuildResult({
   const [selected, setSelected] = useState<SlotCategory>('Gpu')
   const rows = buildRows(result)
   const reading = readBottleneck(result, config.bottleneckThreshold, config.bottleneckPurposes)
-  const judgesBalance = config.bottleneckPurposes.includes(result.purpose as Purpose)
   const missing = rows.flatMap((row) => ('top' in row ? [] : [`no ${categoryLabel(row.category).toLowerCase()}`]))
   const partial = missing.length > 0
 
@@ -45,7 +44,7 @@ export function BuildResult({
             : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
         </p>
       </div>
-      <StatusStrip {...stripFor(result, rows, reading, judgesBalance)} />
+      <StatusStrip {...stripFor(result, rows, reading)} />
       <div className="grid grid-cols-[420px_1fr]">
         <PartList rows={rows} selected={selected} onSelect={setSelected} />
         <PartDetail
@@ -55,7 +54,6 @@ export function BuildResult({
           result={result}
           reading={reading}
           threshold={config.bottleneckThreshold}
-          judgesBalance={judgesBalance}
           onChangeBudget={onChangeBudget}
         />
       </div>

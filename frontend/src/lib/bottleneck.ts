@@ -28,15 +28,12 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
   if (!purposes.includes(result.purpose as Purpose)) return null
   const cpu = topFor(result, 'Cpu')
   const gpu = topFor(result, 'Gpu')
-  if (!cpu || !gpu) {
-    return { status: 'unknown', cpuScore: cpu?.performanceScore ?? null, gpuScore: gpu?.performanceScore ?? null, gap: 0, perfect: false }
-  }
-
   // A pinned part PassMark does not know has no score, so there is no balance to judge.
-  if (cpu.scoreSource === 'None' || gpu.scoreSource === 'None') return null
+  const scoreOf = (part: typeof cpu) => (part && part.scoreSource !== 'None' ? part.performanceScore : null)
+  const cpuScore = scoreOf(cpu)
+  const gpuScore = scoreOf(gpu)
+  if (cpuScore === null || gpuScore === null) return { status: 'unknown', cpuScore, gpuScore, gap: 0, perfect: false }
 
-  const cpuScore = cpu.performanceScore
-  const gpuScore = gpu.performanceScore
   const gap = Math.abs(cpuScore - gpuScore)
   let status: BottleneckStatus = 'balanced'
   if (gap > threshold) {
@@ -44,7 +41,7 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
   }
   // Praise only real PassMark ratios on both sides, never a heuristic guess.
   const perfect =
-    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu.scoreSource === 'Benchmark' && gpu.scoreSource === 'Benchmark'
+    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu?.scoreSource === 'Benchmark' && gpu?.scoreSource === 'Benchmark'
   return { status, cpuScore, gpuScore, gap, perfect }
 }
 

@@ -17,7 +17,6 @@ export function PartDetail({
   result,
   reading,
   threshold,
-  judgesBalance,
   onChangeBudget,
 }: {
   row: BuildRow
@@ -25,7 +24,6 @@ export function PartDetail({
   result: RecommendationResult
   reading: BottleneckReading | null
   threshold: number
-  judgesBalance: boolean
   onChangeBudget: () => void
 }) {
   const panel = (
@@ -84,7 +82,7 @@ export function PartDetail({
           </a>
         )}
       </div>
-      {judgesBalance && (row.category === 'Cpu' || row.category === 'Gpu') && (
+      {reading && (row.category === 'Cpu' || row.category === 'Gpu') && (
         <BalancePanel rows={rows} reading={reading} threshold={threshold} />
       )}
     </div>
