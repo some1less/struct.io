@@ -8,5 +8,5 @@ public interface IPerformanceScorer
 
     /// <summary>Where the score comes from: PassMark for a CPU or GPU it knows, the specs for other scored categories,
     /// None for a part with no score (the PSU, or a CPU or GPU PassMark does not know).</summary>
-    ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming);
+    ScoreSource SourceOf(Component component);
 }

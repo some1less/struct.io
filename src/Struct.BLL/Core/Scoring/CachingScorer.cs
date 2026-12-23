@@ -7,7 +7,7 @@ public sealed class CachingScorer : IPerformanceScorer
 {
     private readonly IPerformanceScorer _inner;
     private readonly Dictionary<(Component, Purpose), double> _scores = new();
-    private readonly Dictionary<(Component, Purpose), ScoreSource> _sources = new();
+    private readonly Dictionary<Component, ScoreSource> _sources = new();
 
     public CachingScorer(IPerformanceScorer inner) => _inner = inner;
 
@@ -18,10 +18,10 @@ public sealed class CachingScorer : IPerformanceScorer
         return score;
     }
 
-    public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming)
+    public ScoreSource SourceOf(Component component)
     {
-        if (!_sources.TryGetValue((component, purpose), out var source))
-            _sources[(component, purpose)] = source = _inner.SourceOf(component, purpose);
+        if (!_sources.TryGetValue(component, out var source))
+            _sources[component] = source = _inner.SourceOf(component);
         return source;
     }
 }

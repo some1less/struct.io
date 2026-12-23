@@ -17,7 +17,27 @@ public class CachingScorerTests
             return component.Name.Length + (purpose == Purpose.Work ? 100 : 0);
         }
 
-        public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) => ScoreSource.Heuristic;
+        public ScoreSource SourceOf(Component component)
+        {
+            Calls++;
+            return component.Name == "Known" ? ScoreSource.Benchmark : ScoreSource.None;
+        }
+    }
+
+    [Fact]
+    public void SourceOf_ReturnsTheInnerSource_AndAsksOncePerPart()
+    {
+        var inner = new CountingScorer();
+        var scorer = new CachingScorer(inner);
+        Component unknown = ComponentBuilder.New(Category.Cpu, "Unknown");
+        Component known = ComponentBuilder.New(Category.Cpu, "Known");
+
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.Equal(ScoreSource.None, scorer.SourceOf(unknown));
+            Assert.Equal(ScoreSource.Benchmark, scorer.SourceOf(known));
+        }
+        Assert.Equal(2, inner.Calls);
     }
 
     [Fact]

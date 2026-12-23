@@ -28,7 +28,7 @@ public class PerformanceScorer : IPerformanceScorer
         return _scorers.TryGetValue(component.Category, out var scorer) ? scorer.Score(component, purpose) : 0.0;
     }
 
-    public ScoreSource SourceOf(Component component, Purpose purpose = Purpose.Gaming) =>
+    public ScoreSource SourceOf(Component component) =>
         component.Category is Category.Cpu or Category.Gpu
             ? _benchmarks.Matches(component) ? ScoreSource.Benchmark : ScoreSource.None
             : _scorers.ContainsKey(component.Category) ? ScoreSource.Heuristic : ScoreSource.None;

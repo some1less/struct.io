@@ -38,7 +38,7 @@ public class BuildObjective
     {
         if (build.Cpu == null || build.Gpu == null) return 0;
         // A part PassMark does not know can only be pinned: the balance cannot be judged.
-        if (_scorer.SourceOf(build.Cpu, purpose) == ScoreSource.None || _scorer.SourceOf(build.Gpu, purpose) == ScoreSource.None) return 0;
+        if (_scorer.SourceOf(build.Cpu) == ScoreSource.None || _scorer.SourceOf(build.Gpu) == ScoreSource.None) return 0;
         // On the displayed (√) scale, the one the UI meter and θ are expressed in.
         double cpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Cpu, purpose));
         double gpu = PerformanceScorer.Display(_scorer.CalculateScore(build.Gpu, purpose));
