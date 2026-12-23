@@ -2,13 +2,12 @@ import type { Ref } from 'react'
 import { MyParts } from '@/components/my-parts'
 import { PurposeTiles } from '@/components/purpose-tiles'
 import { Slider } from '@/components/ui/slider'
+import { budgetError, MAX_BUDGET } from '@/lib/budget'
 import { formatPln } from '@/lib/format'
 import type { AppConfig, ComponentDto } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { PixelPurpose } from '@/pixel/palette'
 import type { Point } from '@/pixel/wave'
-
-const MAX_BUDGET = 25000
 
 const group = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ')
 
@@ -42,12 +41,7 @@ export function BuildForm({
 }) {
   // Without the config the minimum is unknown, and the API still rejects a low budget.
   const min = config?.minBudget ?? 0
-  const error =
-    budget < min
-      ? `Minimum is ${formatPln(min)}`
-      : budget > MAX_BUDGET
-        ? `Maximum is ${formatPln(MAX_BUDGET)}`
-        : ''
+  const error = budgetError(budget, min)
   const invalid = error !== '' || budget === 0
   const text = budget ? group(budget) : ''
 

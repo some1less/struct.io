@@ -70,7 +70,7 @@ export function MyParts({
   const has = pins.length > 0
 
   return (
-    <div ref={panel} className="mt-3 rounded-[14px] bg-surface-2">
+    <div ref={panel} id="my-parts" className="mt-3 rounded-[14px] bg-surface-2">
       <button
         ref={toggle}
         type="button"

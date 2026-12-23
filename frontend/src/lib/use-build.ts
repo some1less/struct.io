@@ -1,14 +1,29 @@
 import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
-import type { AppConfig, RecommendationRequest, RecommendationResult } from './types'
+import { pinsTotal } from './pins'
+import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
+
+export interface BuildInput {
+  budget: number
+  purpose: Purpose
+  pins: ComponentDto[]
+}
+
+export const toRequest = ({ budget, purpose, pins }: BuildInput): RecommendationRequest => ({
+  budget,
+  purpose,
+  pinnedComponentIds: pins.map((c) => c.id),
+})
 
 export interface BuildFailure {
   kind: 'server' | 'rejected'
   message: string
+  /** The parts that were sent cost more than the budget that was sent. */
+  overBudget: boolean
 }
 
 interface Outcome {
-  built: { request: RecommendationRequest; result: RecommendationResult } | null
+  built: { request: RecommendationRequest; pins: ComponentDto[]; result: RecommendationResult } | null
   failure: BuildFailure | null
 }
 
@@ -20,8 +35,9 @@ export function useBuild() {
   const latest = useRef(0)
   const configRequest = useRef<Promise<AppConfig> | null>(null)
 
-  const build = useCallback((request: RecommendationRequest): Promise<void> => {
+  const build = useCallback((input: BuildInput): Promise<void> => {
     const id = ++latest.current
+    const request = toRequest(input)
     setLoading(true)
     // A failed config request is forgotten, so the next build asks again.
     configRequest.current ??= getConfig().catch((e: unknown) => {
@@ -39,13 +55,14 @@ export function useBuild() {
         return getRecommendation(request)
       })
       .then(
-        (result) => settle({ built: { request, result }, failure: null }),
+        (result) => settle({ built: { request, pins: input.pins, result }, failure: null }),
         (e: unknown) =>
           settle({
             built: null,
             failure: {
               kind: e instanceof RequestRejected ? 'rejected' : 'server',
               message: e instanceof Error ? e.message : 'Something went wrong.',
+              overBudget: pinsTotal(input.pins) > input.budget,
             },
           }),
       )
