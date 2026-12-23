@@ -74,7 +74,7 @@ test('first load: controls come from /api/config and a complete build renders', 
   if (gpu.sourceUrl?.startsWith('https://')) await expect(link).toHaveAttribute('href', gpu.sourceUrl)
   else await expect(link).toHaveCount(0)
   // The first build never moves the page.
-  expect(await page.evaluate(() => scrollY)).toBe(0)
+  expect(await page.evaluate<number>('scrollY')).toBe(0)
 })
 
 test('Work sends purpose Work, shows the new build and scrolls to it', async ({ page }) => {
@@ -86,7 +86,7 @@ test('Work sends purpose Work, shows the new build and scrolls to it', async ({ 
   expect(sent.purpose).toBe('Work')
   await expect(page.getByText(/^Work build\./)).toBeAttached()
   await expect(page.getByText(formatPln(result.actualTotalPrice), { exact: true })).toBeInViewport()
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  expect(await page.evaluate<number>('scrollY')).toBeGreaterThan(0)
 })
 
 test('an empty, too low or too high budget sends nothing', async ({ page, request }) => {
