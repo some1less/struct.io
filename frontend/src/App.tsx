@@ -1,42 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Box,
-  Boxes,
-  Briefcase,
-  Building2,
   CircuitBoard,
   Cpu,
   ExternalLink,
   Fan,
-  Gamepad2,
   HardDrive,
-  Loader2,
   MemoryStick,
   MonitorPlay,
   Power,
   type LucideIcon,
 } from 'lucide-react'
 import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult, SlotRecommendation } from '@/lib/types'
-import { getComponent, getConfig, getRecommendation, PURPOSE_DEFAULT_BUDGET, PURPOSE_LABEL } from '@/lib/api'
+import { getComponent, PURPOSE_LABEL } from '@/lib/api'
 import { balanceLabel, readBottleneck, STATUS_BLURB, type BottleneckStatus } from '@/lib/bottleneck'
 import { explainSlot, type Reason } from '@/lib/explain'
 import { categoryLabel, formatPln, productUrl, sortByCategory, specSheet, topPart } from '@/lib/format'
-import { inputsChanged } from '@/lib/outdated'
+import { changedInputs } from '@/lib/outdated'
 import { loadPins, refreshPins, savePins } from '@/lib/pins'
-import { PinOptions } from '@/components/pin-options'
-import { Slider } from '@/components/ui/slider'
+import { useBuild } from '@/lib/use-build'
+import { BuildForm } from '@/components/build-form'
+import { BuildNotice } from '@/components/build-notice'
 import { Tip } from '@/components/ui/tip'
 import { BalanceScale } from '@/components/ui/balance-scale'
 import { cn } from '@/lib/utils'
+import { purposeStyle, type PixelPurpose } from '@/pixel/palette'
+import { PixelBackground } from '@/pixel/pixel-background'
+import { PixelHeadline } from '@/pixel/pixel-headline'
+import { PixelIcon } from '@/pixel/pixel-icon'
+import type { Point } from '@/pixel/wave'
 
-const MAX_BUDGET = 25000
-
-const PURPOSE_ICON: Record<Purpose, LucideIcon> = {
-  Gaming: Gamepad2,
-  Work: Briefcase,
-  Office: Building2,
-}
+const START_BUDGET = 9400
 
 const CATEGORY_ICON: Record<string, LucideIcon> = {
   Cpu,
@@ -51,166 +46,114 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<AppConfig | null>(null)
-  const [purpose, setPurpose] = useState<Purpose>('Gaming')
-  const [budget, setBudget] = useState<number>(PURPOSE_DEFAULT_BUDGET.Gaming)
+  const { config, built, failure, loading, build } = useBuild()
+  const [purpose, setPurpose] = useState<PixelPurpose>('Gaming')
+  const [budget, setBudget] = useState(START_BUDGET)
   const [savedPins] = useState(loadPins)
   const [pins, setPins] = useState<ComponentDto[]>(savedPins)
+  const [sentPins, setSentPins] = useState<ComponentDto[]>([])
   const [droppedPins, setDroppedPins] = useState(0)
-  const [result, setResult] = useState<RecommendationResult | null>(null)
-  const [builtFor, setBuiltFor] = useState<RecommendationRequest | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  // State is set only in promise callbacks, so the mount effect below never sets state synchronously.
-  const fetchRecommendation = useCallback(
-    (b: number, p: Purpose, pinned: ComponentDto[]) => {
-      const req: RecommendationRequest = { budget: b, purpose: p, pinnedComponentIds: pinned.map((c) => c.id) }
-      return getRecommendation(req)
-        .then(
-          (r) => {
-            setResult(r)
-            setBuiltFor(req)
-          },
-          (e: unknown) => {
-            setResult(null)
-            setBuiltFor(req)
-            setError(e instanceof Error ? e.message : 'Something went wrong.')
-          },
-        )
-        .finally(() => setLoading(false))
-    },
-    [],
-  )
+  const [partsOpen, setPartsOpen] = useState(false)
+  const [waveFrom, setWaveFrom] = useState<Point | null>(null)
+  const [paused, setPaused] = useState(false)
+  const budgetRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => savePins(pins), [pins])
 
-  const outdated = useMemo(
-    () => inputsChanged(builtFor, { budget, purpose, pinnedComponentIds: pins.map((c) => c.id) }),
-    [builtFor, budget, purpose, pins],
-  )
-
   useEffect(() => {
-    getConfig().then(setConfig, (e: unknown) =>
-      setError(e instanceof Error ? e.message : 'Could not load engine config.'),
-    )
-  }, [])
+    document.documentElement.classList.toggle('px-paused', paused)
+  }, [paused])
 
-  // Build once on first load so the page isn't empty (loading starts true).
-  // If the API is down, saved pins are kept; the build call below reports the error.
+  // Build once on first load, with the saved parts at today's prices.
+  // If the API is down, saved parts are kept; the build reports the error.
   useEffect(() => {
+    let cancelled = false
     void refreshPins(savedPins, getComponent)
       .catch(() => savedPins)
       .then((current) => {
-        setPins(current)
+        if (cancelled) return
+        // Parts added or removed while this ran stay as the user left them.
+        setPins((now) => now.flatMap((p) => (savedPins.includes(p) ? (current.find((c) => c.id === p.id) ?? []) : p)))
         setDroppedPins(savedPins.length - current.length)
-        return fetchRecommendation(PURPOSE_DEFAULT_BUDGET.Gaming, 'Gaming', current)
+        setSentPins(current)
+        return build({ budget: START_BUDGET, purpose: 'Gaming', pinnedComponentIds: current.map((c) => c.id) })
       })
-  }, [fetchRecommendation, savedPins])
+    return () => {
+      cancelled = true
+    }
+  }, [build, savedPins])
 
-  function build() {
-    setLoading(true)
-    setError(null)
-    void fetchRecommendation(budget, purpose, pins)
+  const request: RecommendationRequest = { budget, purpose, pinnedComponentIds: pins.map((c) => c.id) }
+  const changed = built && !loading ? changedInputs(built.request, request) : null
+
+  function run() {
+    setDroppedPins(0)
+    setSentPins(pins)
+    void build(request)
   }
 
-  function choosePurpose(p: Purpose) {
-    setPurpose(p)
-    setBudget(PURPOSE_DEFAULT_BUDGET[p])
+  function choosePurpose(next: PixelPurpose, from: Point) {
+    setWaveFrom(from)
+    setPurpose(next)
+  }
+
+  function undo() {
+    if (!built) return
+    const previous = built.request.purpose as PixelPurpose
+    const tile = document.getElementById(`purpose-${previous}`)!.getBoundingClientRect()
+    choosePurpose(previous, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 })
+    setBudget(built.request.budget)
+    setPins(sentPins)
+    document.getElementById('build')?.focus({ preventScroll: true })
   }
 
   return (
-    <div className="min-h-dvh">
-      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-12 sm:py-16">
-        <header className="text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-fg text-white shadow-sm">
-            <Boxes size={24} />
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Struct</h1>
-          <p className="mt-2 text-muted">Complete, compatible PC builds for your budget.</p>
-        </header>
+    <div className="min-h-dvh" style={purposeStyle(purpose)}>
+      <PixelBackground purpose={purpose} waveFrom={waveFrom} paused={paused} />
+      <button
+        type="button"
+        aria-pressed={paused}
+        onClick={() => setPaused(!paused)}
+        className="fixed top-5 right-5 z-20 flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-muted hover:bg-surface motion-reduce:hidden"
+      >
+        <PixelIcon name={paused ? 'play' : 'pause'} className="h-3 w-auto" />
+        {paused ? 'Play motion' : 'Pause motion'}
+      </button>
 
-        {config && (
-          <div>
-          <section className="card p-5 sm:p-6">
-            <div role="group" aria-label="Purpose" className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
-              {config.purposes.map((p) => {
-                const Icon = PURPOSE_ICON[p]
-                const active = p === purpose
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => choosePurpose(p)}
-                    className={cn(
-                      'flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition',
-                      active ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
-                    )}
-                  >
-                    <Icon size={16} aria-hidden />
-                    <span>{PURPOSE_LABEL[p]}</span>
-                  </button>
-                )
-              })}
+      <main className="relative z-10 px-4 pt-16 pb-36 text-sm">
+        <div className="mx-auto mb-10 w-fit">
+          <PixelHeadline paused={paused} />
+        </div>
+
+        <div className="mx-auto w-[640px]">
+          <BuildForm
+            config={config}
+            purpose={purpose}
+            onPurpose={choosePurpose}
+            budget={budget}
+            onBudget={setBudget}
+            budgetRef={budgetRef}
+            pins={pins}
+            onPins={setPins}
+            partsOpen={partsOpen}
+            onPartsOpen={setPartsOpen}
+            loading={loading}
+            onBuild={run}
+          />
+          <BuildNotice changed={changed} dropped={droppedPins} onUndo={undo} />
+
+          {failure && (
+            <div role="alert" className="flex items-center gap-2 rounded-xl border border-bad/30 bg-surface p-4 text-bad">
+              <AlertCircle size={16} aria-hidden />
+              {failure.message}
             </div>
-
-            <div className="mt-6">
-              <div className="mb-3 flex items-baseline justify-between">
-                <span className="text-sm font-medium text-muted">Budget</span>
-                <span className="text-2xl font-semibold tabular-nums text-fg">{formatPln(budget)}</span>
-              </div>
-              <Slider value={budget} min={config.minBudget} max={MAX_BUDGET} step={100} onValueChange={setBudget} />
-              <div className="mt-2 flex justify-between text-xs text-faint tabular-nums">
-                <span>{formatPln(config.minBudget)}</span>
-                <span>{formatPln(MAX_BUDGET)}</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={build}
-              disabled={loading}
-              className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3 font-medium text-white shadow-sm transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
-            >
-              {loading && <Loader2 size={18} className="animate-spin" aria-hidden />}
-              {loading ? 'Building…' : 'Build it'}
-            </button>
-          </section>
-          <PinOptions pins={pins} budget={budget} onChange={setPins} />
-          {droppedPins > 0 && (
-            <p role="status" className="mt-2 text-center text-sm text-muted">
-              {droppedPins === 1
-                ? 'A saved pin is no longer in the catalog and was removed.'
-                : `${droppedPins} saved pins are no longer in the catalog and were removed.`}
-            </p>
           )}
-          </div>
-        )}
+          {built && config && <Result result={built.result} config={config} />}
+          {!built && loading && <div className="card grid place-items-center p-12 text-faint">Building your PC…</div>}
+        </div>
 
-        {(error || (result && config)) && (
-          <div className={cn('flex flex-col gap-2 transition-opacity', outdated && 'opacity-50')}>
-            {outdated && (
-              <p role="status" className="text-center text-sm text-muted">
-                Inputs changed — press Build it
-              </p>
-            )}
-            {error && (
-              <div role="alert" className="flex items-center gap-2 rounded-xl border border-bad/30 bg-bad/5 p-4 text-sm text-bad">
-                <AlertCircle size={16} aria-hidden />
-                {error}
-              </div>
-            )}
-            {result && config && <Result result={result} config={config} />}
-          </div>
-        )}
-
-        {!result && loading && (
-          <div className="card grid place-items-center p-12 text-sm text-faint">Building your PC…</div>
-        )}
-
-        <footer className="text-center text-xs text-faint">
-          Multi-start local search over x-kom prices (26 Nov 2026) · performance from PassMark
+        <footer className="mt-6 text-center text-xs text-muted">
+          Prices from x-kom, 26 Nov 2026. Performance from PassMark.
         </footer>
       </main>
     </div>

@@ -9,10 +9,10 @@
   --color-line: #e6e8ec;
   --color-fg: #111318;
   --color-muted: #555a66;
-  --color-faint: #8b909c;
+  --color-faint: #6d7280;
 
-  --color-good: #15803d;
-  --color-warn: #b45309;
+  --color-good: #26795d;
+  --color-warn: #a34a08;
   --color-bad: #c0271f;
 }
 
@@ -33,6 +33,13 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--px-accent, var(--accent));
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
