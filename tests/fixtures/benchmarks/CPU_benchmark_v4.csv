@@ -1,7 +1,7 @@
 cpuName,cpuMark,threadMark
-AMD Ryzen Threadripper PRO 9995WX,100,30
-Intel Core Ultra 9 285K,60,50
-AMD Ryzen 9 9950X,50,45
-AMD Ryzen 7 7800X3D,35,40
-Intel Core i5-14400F,30,35
-AMD Ryzen 5 7600,25,38
+AMD Ryzen Threadripper PRO 9995WX,8000,200
+Intel Core Ultra 9 285K,2000,900
+AMD Ryzen 9 9950X,7000,500
+AMD Ryzen 7 7800X3D,1000,700
+Intel Core i5-14400F,5000,300
+AMD Ryzen 5 7600,3000,800
