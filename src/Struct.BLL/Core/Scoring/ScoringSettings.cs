@@ -31,6 +31,12 @@ public record ScoringSettings
     {
         if (!(value > 0 && value < 1)) throw new InvalidOperationException($"Engine:Scoring needs {name} between 0 and 1 (exclusive), got {value}.");
     }
+
+    internal static void Within(double value, string name, double above, string aboveName, double atMost)
+    {
+        if (!(value > above && value <= atMost))
+            throw new InvalidOperationException($"Engine:Scoring needs {name} above {aboveName} ({above}) and at most {atMost}, got {value}.");
+    }
 }
 
 /// <summary>cap = log2(min(GB, EnoughGb) / CapBaseGb) / CapLogSpan, speed = MHz / ReferenceMhz, both capped to 0..1.
@@ -54,15 +60,15 @@ public record RamScoringSettings
         foreach (var purpose in Enum.GetValues<Purpose>())
         {
             double enough = EnoughGb.GetValueOrDefault(purpose);
-            if (!(enough > CapBaseGb && enough <= fullGb))
-                throw new InvalidOperationException($"Engine:Scoring needs Ram:EnoughGb:{purpose} above Ram:CapBaseGb ({CapBaseGb}) and at most {fullGb}, got {enough}.");
+            ScoringSettings.Within(enough, $"Ram:EnoughGb:{purpose}", CapBaseGb, "Ram:CapBaseGb", fullGb);
         }
         ScoringSettings.Positive(ReferenceMhz, "Ram:ReferenceMhz");
     }
 }
 
 /// <summary>Speed is log-scaled PassMark Disk Mark, from <see cref="HddDiskMark"/> (speed 0) to <see cref="ReferenceDiskMark"/> (speed 1).
-/// Speed and capacity score no more above EnoughDiskMark and EnoughGb, so the money goes to other slots. As for RAM, the scales do not end there.</summary>
+/// Speed and capacity score no more above EnoughDiskMark and EnoughGb, so the money goes to other slots. The scales run past
+/// these limits on purpose, see <see cref="RamScoringSettings"/>.</summary>
 public record StorageScoringSettings
 {
     public Dictionary<Purpose, double> SpeedShare { get; init; } = new();
@@ -81,13 +87,10 @@ public record StorageScoringSettings
         ScoringSettings.Positive(ReferenceDiskMark, "Storage:ReferenceDiskMark");
         if (ReferenceDiskMark <= HddDiskMark)
             throw new InvalidOperationException("Engine:Scoring needs Storage:ReferenceDiskMark above Storage:HddDiskMark.");
-        if (!(EnoughDiskMark > HddDiskMark && EnoughDiskMark <= ReferenceDiskMark))
-            throw new InvalidOperationException($"Engine:Scoring needs Storage:EnoughDiskMark above {HddDiskMark} and at most {ReferenceDiskMark}, got {EnoughDiskMark}.");
+        ScoringSettings.Within(EnoughDiskMark, "Storage:EnoughDiskMark", HddDiskMark, "Storage:HddDiskMark", ReferenceDiskMark);
         ScoringSettings.Positive(CapBaseGb, "Storage:CapBaseGb");
         ScoringSettings.Positive(CapLogSpan, "Storage:CapLogSpan");
-        double fullGb = CapBaseGb * Math.Pow(2, CapLogSpan);
-        if (!(EnoughGb > CapBaseGb && EnoughGb <= fullGb))
-            throw new InvalidOperationException($"Engine:Scoring needs Storage:EnoughGb above {CapBaseGb} and at most {fullGb}, got {EnoughGb}.");
+        ScoringSettings.Within(EnoughGb, "Storage:EnoughGb", CapBaseGb, "Storage:CapBaseGb", CapBaseGb * Math.Pow(2, CapLogSpan));
     }
 }
 
