@@ -9,15 +9,10 @@
   --color-line: #e6e8ec;
   --color-fg: #111318;
   --color-muted: #555a66;
-  --color-faint: #8b909c;
+  --color-faint: #6d7280;
 
-  --color-good: #15803d;
-  --color-warn: #b45309;
+  --color-warn: #a34a08;
   --color-bad: #c0271f;
-}
-
-:root {
-  --accent: #4f46e5;
 }
 
 html,
@@ -35,6 +30,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--px-accent);
+    outline-offset: 2px;
+  }
+}
+
 @layer components {
   .card {
     border-radius: 1.25rem;
@@ -43,16 +45,6 @@ body {
     box-shadow: 0 1px 2px rgb(17 19 24 / 0.04), 0 12px 32px -16px rgb(17 19 24 / 0.16);
   }
 
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    border-radius: 999px;
-    background: var(--color-surface-2);
-    padding: 0.2rem 0.65rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

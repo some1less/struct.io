@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getAllComponents, getComponent, getRecommendation } from './api'
+import { getAllComponents, getComponent, getRecommendation, RequestRejected } from './api'
 import type { RecommendationResult } from './types'
 
 const partial: RecommendationResult = {
@@ -30,6 +30,27 @@ describe('getRecommendation', () => {
     await expect(getRecommendation({ budget: 100, purpose: 'Gaming', pinnedComponentIds: [] })).rejects.toThrow(
       'Budget is too low.',
     )
+  })
+})
+
+describe('getRecommendation errors', () => {
+  const ask = () => getRecommendation({ budget: 3000, purpose: 'Gaming', pinnedComponentIds: [] }).catch((e: unknown) => e)
+
+  it('rejects the request for a 4xx with a message', async () => {
+    respond(400, { message: 'These parts do not fit.' })
+    const error = await ask()
+    expect(error).toBeInstanceOf(RequestRejected)
+    expect((error as Error).message).toBe('These parts do not fit.')
+  })
+
+  it.each([
+    [500, { message: 'Boom' }],
+    [400, { title: 'Bad Request' }],
+  ])('stays a plain error for %s %o', async (status, body) => {
+    respond(status, body)
+    const error = await ask()
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(RequestRejected)
   })
 })
 
