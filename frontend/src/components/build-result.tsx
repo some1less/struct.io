@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { PartDetail } from '@/components/part-detail'
+import { PartList } from '@/components/part-list'
+import { ResultCard } from '@/components/result-card'
+import { StatusStrip } from '@/components/status-strip'
+import { readBottleneck } from '@/lib/bottleneck'
+import { buildRows, type SlotCategory } from '@/lib/build'
+import { categoryLabel, formatPln } from '@/lib/format'
+import { stripFor } from '@/lib/strip'
+import type { AppConfig, RecommendationResult } from '@/lib/types'
+import { purposeStyle, type PixelPurpose } from '@/pixel/palette'
+
+const listWords = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0])
+
+export function BuildResult({
+  result,
+  purpose,
+  config,
+  onChangeBudget,
+}: {
+  result: RecommendationResult
+  purpose: PixelPurpose
+  config: AppConfig
+  onChangeBudget: () => void
+}) {
+  const [selected, setSelected] = useState<SlotCategory>('Gpu')
+  const rows = buildRows(result)
+  const reading = readBottleneck(result, config.bottleneckThreshold, config.bottleneckPurposes)
+  const missing = rows.flatMap((row) => ('top' in row ? [] : [`no ${categoryLabel(row.category).toLowerCase()}`]))
+  const partial = missing.length > 0
+
+  return (
+    <ResultCard style={purposeStyle(purpose)}>
+      <div className="flex items-end justify-between gap-8 px-6 pt-6 pb-5">
+        <div className="tabular-nums">
+          <b className="block text-[30px] leading-[1.15] font-semibold tracking-[-0.02em]">{formatPln(result.actualTotalPrice)}</b>
+          <span className="text-[13px] text-muted">
+            {formatPln(Math.max(0, result.totalBudget - result.actualTotalPrice))} left from {formatPln(result.totalBudget)}
+          </span>
+        </div>
+        <p role="status" className={`max-w-[48ch] text-right text-balance ${partial ? 'font-medium text-bad' : 'text-muted'}`}>
+          {partial
+            ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)}.`
+            : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
+        </p>
+      </div>
+      <StatusStrip {...stripFor(result, rows, reading)} />
+      <div className="grid grid-cols-[420px_1fr]">
+        <PartList rows={rows} selected={selected} onSelect={setSelected} />
+        <PartDetail
+          key={selected}
+          row={rows.find((row) => row.category === selected)!}
+          rows={rows}
+          result={result}
+          reading={reading}
+          threshold={config.bottleneckThreshold}
+          onChangeBudget={onChangeBudget}
+        />
+      </div>
+    </ResultCard>
+  )
+}

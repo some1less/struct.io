@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPln, productUrl } from './format'
+import { categoryLabel, formatPln, productUrl } from './format'
 
 describe('productUrl', () => {
   it('keeps an https product link', () => {
@@ -25,5 +25,13 @@ describe('formatPln', () => {
   it('shows grosze when the amount is not whole', () => {
     expect(plain(8903.5)).toBe('8 903,50 zł')
     expect(plain(531.69)).toBe('531,69 zł')
+  })
+})
+
+describe('categoryLabel', () => {
+  it('uses the names of the design', () => {
+    expect(['Gpu', 'Cpu', 'Ram', 'Ssd', 'Hdd', 'Motherboard', 'Cooler', 'Psu', 'Case'].map(categoryLabel)).toEqual([
+      'Graphics card', 'Processor', 'Memory', 'Drive', 'Drive', 'Motherboard', 'Cooler', 'Power supply', 'Case',
+    ])
   })
 })

@@ -1,0 +1,36 @@
+/* What Tailwind cannot express on the result card. */
+.result-button {
+  background: radial-gradient(circle at 1.5px 1.5px, #ffffff20 1px, #0000 1.2px) 0 0 / 6px 6px, var(--px-fill, #6b46a6);
+}
+
+/* A ring: each copy is as wide as the strip, so what leaves on the left comes back on the right. */
+.strip-run {
+  animation: strip-run 25s linear infinite;
+}
+
+.status-strip:hover .strip-run {
+  animation-play-state: paused;
+}
+
+@keyframes strip-run {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.result-bone {
+  animation: result-bone 1.2s steps(6) infinite alternate;
+}
+
+@keyframes result-bone {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip-run,
+  .result-bone {
+    animation: none;
+  }
+}

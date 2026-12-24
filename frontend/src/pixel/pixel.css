@@ -1,0 +1,191 @@
+/* Declares Tailwind's order first, so this file may load before it and utilities still win. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .px-icon {
+    display: block;
+    fill: currentColor;
+    shape-rendering: crispEdges;
+  }
+
+  .px-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Purpose tile: grey until data-active="true". */
+  .px-tile {
+    position: relative;
+    isolation: isolate;
+    border-radius: 14px;
+    clip-path: inset(0 round 14px);
+    image-rendering: pixelated;
+    color: #555a66;
+    transition: color 0.25s;
+  }
+
+  .px-tile::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 14px;
+    image-rendering: pixelated;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+
+  .px-tile[data-active='true'] {
+    color: #fff;
+  }
+
+  .px-tile[data-active='true']::before {
+    opacity: 1;
+  }
+
+  .px-tile[data-active='true'] :focus-visible {
+    outline-color: #fff;
+  }
+
+  .px-tile-gaming {
+    background: var(--px-tile-gaming-off) 0 100% repeat-x, #f0f1f4;
+  }
+
+  .px-tile-gaming::before {
+    background: var(--px-tile-gaming) 0 100% repeat-x, var(--px-tile-gaming-base);
+  }
+
+  .px-tile-work {
+    background: var(--px-tile-work-off) 0 100% repeat-x, #f0f1f4;
+  }
+
+  .px-tile-work::before {
+    background: var(--px-tile-work) 0 100% repeat-x, var(--px-tile-work-base);
+  }
+
+  /* Corner sign, a child of a tile. */
+  .px-sign {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    image-rendering: pixelated;
+    transition: filter 0.25s, opacity 0.25s;
+  }
+
+  .px-tile:not([data-active='true']) > .px-sign {
+    filter: grayscale(1) opacity(0.2);
+  }
+
+  .px-sign-gaming {
+    right: -52px;
+    bottom: -40px;
+    width: 220px;
+    height: 160px;
+    background-image: var(--px-sign-gaming);
+  }
+
+  .px-sign-work {
+    right: -8px;
+    bottom: -4px;
+    width: 144px;
+    height: 112px;
+    background-image: var(--px-sign-work);
+  }
+
+  /* Main button. Its colours come from purposeStyle() on it or on a parent. */
+  .px-mosaic {
+    background: var(--px-mosaic-left) 0 0 no-repeat, var(--px-mosaic-right) 100% 0 no-repeat, var(--px-fill);
+    image-rendering: pixelated;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .px-mosaic:hover {
+    filter: brightness(1.07);
+  }
+
+  .px-mosaic:active {
+    transform: translateY(1px);
+  }
+
+  .px-mosaic:disabled {
+    cursor: default;
+    filter: none;
+  }
+
+  /* Disabled because the input is invalid, as opposed to busy. */
+  .px-mosaic.px-off {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
+
+  .px-busy {
+    animation: px-run 1.1s steps(8) infinite;
+  }
+
+  .px-strip {
+    background:
+      var(--px-band-light) 0 0 repeat-x,
+      linear-gradient(90deg, #a9dcef, #b4ead6 35%, #cdeeb9 60%, #a9dcef);
+    background-size: auto, 960px 100%;
+    image-rendering: pixelated;
+    animation: px-tint 16s linear infinite;
+  }
+
+  .px-strip-good {
+    color: #0b4045;
+  }
+
+  .px-strip-warn {
+    background-image: var(--px-band-light), linear-gradient(90deg, #ffd98c, #ffc27d 40%, #ffb08a 65%, #ffd98c);
+    color: #5b2a00;
+  }
+
+  .px-strip-bad {
+    background-image: var(--px-band-dark), linear-gradient(90deg, #b51d2e, #cf3a3f 35%, #b8246a 65%, #b51d2e);
+    color: #fff;
+  }
+
+  .px-strip-unknown {
+    background-image: var(--px-band-light), linear-gradient(#dfe5ee, #dfe5ee);
+    color: #3d4452;
+  }
+
+  /* Icon panel of a part, also the big skeleton block. */
+  .px-panel {
+    background: var(--px-panel) 0 100% / auto 168px repeat-x, #f3f4f7;
+    border-radius: 12px;
+    image-rendering: pixelated;
+    color: #5b6172;
+  }
+
+  .px-paused,
+  .px-paused *,
+  .px-paused *::before {
+    animation-play-state: paused !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .px-busy,
+    .px-strip {
+      animation: none;
+    }
+  }
+}
+
+@keyframes px-run {
+  from {
+    background-position: 0 -56px, 100% -56px, 0 0;
+  }
+  to {
+    background-position: 0 -504px, 100% -504px, 0 0;
+  }
+}
+
+@keyframes px-tint {
+  to {
+    background-position: 0 0, 960px 0;
+  }
+}

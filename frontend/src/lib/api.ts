@@ -1,19 +1,10 @@
-import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type { AppConfig, ComponentDto, RecommendationRequest, RecommendationResult } from './types'
 
 // The dockerized API serves on :8080 (compose.yaml); override with VITE_API_BASE (e.g. :5165 for `dotnet run`).
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8080'
 
-export const PURPOSE_LABEL: Record<Purpose, string> = {
-  Gaming: 'Gaming',
-  Work: 'Work',
-  Office: 'Office',
-}
-
-export const PURPOSE_DEFAULT_BUDGET: Record<Purpose, number> = {
-  Gaming: 9000,
-  Work: 12000,
-  Office: 3500,
-}
+// The engine refused the request and said why; anything else is a server or network failure.
+export class RequestRejected extends Error {}
 
 export async function getConfig(): Promise<AppConfig> {
   const res = await fetch(`${API_BASE}/api/config`)
@@ -32,6 +23,7 @@ export async function getRecommendation(
   // 422 carries a partial build (failedSlots), not an error
   if (!res.ok && res.status !== 422) {
     const body = await res.json().catch(() => ({}))
+    if (res.status < 500 && body?.message) throw new RequestRejected(body.message)
     throw new Error(body?.message ?? `Request failed (${res.status})`)
   }
   return (await res.json()) as RecommendationResult
