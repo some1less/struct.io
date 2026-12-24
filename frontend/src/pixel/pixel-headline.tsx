@@ -20,7 +20,9 @@ export function PixelHeadline({ paused }: { paused: boolean }) {
   return (
     <h1 className="m-0 h-[104px] w-[860px]">
       <span className="sr-only">Struct. {PHRASES[0]}</span>
-      <canvas ref={canvas} className="mx-auto block" aria-hidden="true" />
+      <span aria-hidden="true">
+        <canvas ref={canvas} className="mx-auto block" />
+      </span>
     </h1>
   )
 }

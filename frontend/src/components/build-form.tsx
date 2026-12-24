@@ -8,7 +8,8 @@ import type { AppConfig, ComponentDto } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { PixelPurpose } from '@/pixel/palette'
 
-const group = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ')
+// The field takes 6 digits at most, so there is one comma to replace.
+const group = (n: number) => n.toLocaleString('en-US').replace(',', ' ')
 
 export function BuildForm({
   config,

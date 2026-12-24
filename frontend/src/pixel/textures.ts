@@ -59,8 +59,8 @@ const mosaic = ([dark, mid]: string[], light: string, flip: boolean) => {
   const columns = 28
   const rows = 7
   const random = (x: number, y: number, seed: number) => {
-    let v = (x * 374761393 + y * 668265263 + seed * 2147483) | 0
-    v = Math.imul(v ^ (v >>> 13), 1274126177)
+    const mixed = x * 374761393 + y * 668265263 + seed * 2147483
+    const v = Math.imul(mixed ^ (mixed >>> 13), 1274126177)
     return ((v ^ (v >>> 16)) >>> 0) / 4294967296
   }
   return url(columns * 8, rows * 8 * 9, (g) => {

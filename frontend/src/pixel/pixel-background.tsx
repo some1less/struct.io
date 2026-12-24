@@ -25,5 +25,9 @@ export function PixelBackground({ purpose, waveFrom, paused }: Props) {
     background.current?.update(purpose, waveFrom, paused)
   }, [purpose, waveFrom, paused])
 
-  return <canvas ref={canvas} className="px-bg" aria-hidden="true" />
+  return (
+    <div aria-hidden="true">
+      <canvas ref={canvas} className="px-bg" />
+    </div>
+  )
 }
