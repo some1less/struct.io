@@ -274,7 +274,7 @@ test('partial build: the empty slot says why in plain words', async ({ page }) =
   await send(page)
 
   await expect(page.getByRole('button', { name: /^Graphics card.*Nothing fits/ })).toBeVisible()
-  await expect(page.getByText('7 of 8 parts. There is no graphics card for this budget.')).toBeVisible()
+  await expect(page.getByText('7 of 8 parts. There is no graphics card.')).toBeVisible()
   await expect(page.getByText('Could not find a compatible graphics card within 840 zł.')).toBeVisible()
   await expect(page.getByText(/compatible Gpu/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Change the budget' }).click()

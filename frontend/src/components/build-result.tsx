@@ -40,7 +40,7 @@ export function BuildResult({
         </div>
         <p role="status" className={`max-w-[48ch] text-right text-balance ${partial ? 'font-medium text-bad' : 'text-muted'}`}>
           {partial
-            ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)} for this budget.`
+            ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)}.`
             : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
         </p>
       </div>
