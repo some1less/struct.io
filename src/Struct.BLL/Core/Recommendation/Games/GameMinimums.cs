@@ -17,6 +17,16 @@ public static class GameMinimums
         _ => true
     };
 
+    /// <summary>Whether the game has a minimum for the slot, so that an empty slot misses it.</summary>
+    public static bool Requires(Category category, Game game) => category switch
+    {
+        Category.Cpu => game.CpuRatio > 0 || game.MinThreads > 0,
+        Category.Gpu => game.GpuRatio > 0 || game.MinVramGb > 0,
+        Category.Ram => game.MinRamGb > 0,
+        Category.Ssd => game.MinStorageGb > 0,
+        _ => false
+    };
+
     /// <summary>The repository without the parts that fail <paramref name="allowed"/>. Lookup by id is not filtered, so pinned parts stay.</summary>
     public static IComponentRepository Only(IComponentRepository repository, Func<Component, bool> allowed) =>
         new Filtered(repository, allowed);

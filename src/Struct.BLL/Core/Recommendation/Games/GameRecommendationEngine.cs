@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
@@ -61,11 +62,19 @@ public class GameRecommendationEngine : IRecommendationEngine
                 [Purpose.Gaming] = profile with { Weights = GameSteering.Weights(profile.Weights, games, _gameSettings) }
             }
         };
-        var solver = new ExactBuildSolver(_compatibility, _objective, _scorer,
-            new ExactSolverSettings { TopKPerCategory = int.MaxValue, TimeLimit = _gameSettings.SolverTimeLimit }, _seed);
-        Task<RecommendationResult> Build(Func<Component, bool> allowed) =>
-            new RecommendationEngine(GameMinimums.Only(_repository, allowed), _compatibility, solver, _scorer, _benchmarks, settings)
+        // Both runs share the time limit; with none left the solver returns its seed's build.
+        var clock = Stopwatch.StartNew();
+        Task<RecommendationResult> Build(Func<Component, bool> allowed)
+        {
+            var left = _gameSettings.SolverTimeLimit - clock.Elapsed;
+            var solver = new ExactBuildSolver(_compatibility, _objective, _scorer, new ExactSolverSettings
+            {
+                TopKPerCategory = int.MaxValue,
+                TimeLimit = left > TimeSpan.Zero ? left : TimeSpan.Zero
+            }, _seed);
+            return new RecommendationEngine(GameMinimums.Only(_repository, allowed), _compatibility, solver, _scorer, _benchmarks, settings)
                 .GenerateRecommendationAsync(request);
+        }
 
         var steered = await Build(part => KeepsRam(part) && games.All(g => GameMinimums.Meets(part, g, _benchmarks)));
         if (!steered.IsSuccess) steered = await Build(KeepsRam);
@@ -75,7 +84,9 @@ public class GameRecommendationEngine : IRecommendationEngine
         var (shown, parts) = useSteered ? (steered, steeredParts) : (today, todayParts);
 
         shown.Games = ids;
-        shown.UnmetGames = Unmet(parts.Select(p => p.Part), games).Select(g => g.Id).ToArray();
+        var empty = profile.Sequence.Where(c => parts.All(p => BuildContext.SlotOf(p.Part.Category) != c)).ToList();
+        var missed = Unmet(parts.Select(p => p.Part), games).ToList();
+        shown.UnmetGames = games.Where(g => missed.Contains(g) || empty.Any(c => GameMinimums.Requires(c, g))).Select(g => g.Id).ToArray();
         return shown;
     }
 

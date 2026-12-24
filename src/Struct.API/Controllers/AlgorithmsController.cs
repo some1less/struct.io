@@ -19,14 +19,14 @@ public class AlgorithmsController : ControllerBase
     private readonly ICompatibilityEngine _compatibilityEngine;
     private readonly IComponentService _componentService;
     private readonly RecommendationSettings _settings;
-    private readonly GameBudgets? _games;
+    private readonly GameBudgets _games;
 
     public AlgorithmsController(
         IRecommendationEngine recommendationEngine,
         ICompatibilityEngine compatibilityEngine,
         IComponentService componentService,
         RecommendationSettings settings,
-        GameBudgets? games = null)
+        GameBudgets games)
     {
         _games = games;
         _recommendationEngine = recommendationEngine;
@@ -79,7 +79,7 @@ public class AlgorithmsController : ControllerBase
 
         foreach (var id in request.Games)
         {
-            var game = _games?.Games.FirstOrDefault(g => g.Id == id);
+            var game = _games.Games.FirstOrDefault(g => g.Id == id);
             if (game == null) return $"Unknown game '{id}'.";
             if (request.Budget < game.MinBudget) return $"{game.Name} needs a budget of at least {Money.Zl(game.MinBudget)}.";
         }

@@ -45,6 +45,7 @@ public class GameBudgets
     /// <param name="pools">Per slot, cheapest first.</param>
     private static decimal? Cheapest(List<List<Component>> pools, ICompatibilityEngine compatibility, double? psuFloor)
     {
+        DropPartnerless(pools, compatibility);
         if (pools.Any(p => p.Count == 0)) return null;
         var rest = new decimal[pools.Count + 1];
         for (int i = pools.Count - 1; i >= 0; i--) rest[i] = rest[i + 1] + pools[i][0].Price;
@@ -68,8 +69,28 @@ public class GameBudgets
             }
         }
 
-        // shortcut: a game that only compatibility rules out walks every combination; memoize if the catalog ever gets there.
+        // shortcut: only pairs are checked up front. Parts that fail only three or more together (PSU against CPU + GPU)
+        // are walked combination by combination until the first build is found; memoize if a catalog gets there.
         Search(0, new BuildContext(), 0);
         return best == decimal.MaxValue ? null : best;
+    }
+
+    // Nothing prunes by price before the first build, so a part that can never be in one must go now.
+    private static void DropPartnerless(List<List<Component>> pools, ICompatibilityEngine compatibility)
+    {
+        bool HasNoPartner(Component part, int slot)
+        {
+            var build = new BuildContext();
+            build.Assign(part);
+            return pools.Where((_, i) => i != slot)
+                .Any(pool => !pool.Any(other => compatibility.CheckCompatibility(build, other).IsCompatible));
+        }
+
+        int dropped;
+        do
+        {
+            dropped = 0;
+            for (int i = 0; i < pools.Count; i++) dropped += pools[i].RemoveAll(part => HasNoPartner(part, i));
+        } while (dropped > 0);
     }
 }

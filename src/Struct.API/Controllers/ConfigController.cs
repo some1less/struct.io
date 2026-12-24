@@ -12,9 +12,9 @@ public class ConfigController : ControllerBase
     private readonly RecommendationSettings _recommendation;
     private readonly ObjectiveSettings _objective;
 
-    private readonly GameBudgets? _games;
+    private readonly GameBudgets _games;
 
-    public ConfigController(RecommendationSettings recommendation, ObjectiveSettings objective, GameBudgets? games = null)
+    public ConfigController(RecommendationSettings recommendation, ObjectiveSettings objective, GameBudgets games)
     {
         _games = games;
         _recommendation = recommendation;
@@ -28,6 +28,6 @@ public class ConfigController : ControllerBase
         Purposes = Enum.GetValues<Purpose>(),
         _objective.BottleneckThreshold,
         BottleneckPurposes = _objective.BottleneckPurposes ?? Enum.GetValues<Purpose>(),
-        Games = _games?.Games ?? []
+        _games.Games
     });
 }
