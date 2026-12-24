@@ -327,8 +327,9 @@ test('games by keyboard: Enter opens on Done, Space picks, Escape returns', asyn
 
   await allGames(page).press('Enter')
   await expect(doneButton(page)).toBeFocused()
-  await gameRow(page, game).press('Space')
-  await expect(gameRow(page, game)).toHaveAttribute('aria-pressed', 'true')
+  const listed = page.getByRole('group', { name: 'Games' }).getByRole('button', { name: game.name })
+  await listed.press('Space')
+  await expect(listed).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(allGames(page)).toBeFocused()
   await expect(allGames(page)).toHaveText(/· 1 picked$/)

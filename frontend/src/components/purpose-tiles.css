@@ -80,6 +80,11 @@
     pointer-events: none;
   }
 
+  /* The reduced-motion rule times every property: WebKit would show a hidden row for a frame. */
+  .door-layer * {
+    transition-property: none;
+  }
+
   .door-few {
     top: 106px;
     width: 249px;
