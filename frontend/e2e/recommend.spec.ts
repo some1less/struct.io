@@ -207,7 +207,7 @@ test('server failure: "Try again" works and keeps the budget and the parts', asy
   await page.unroute(RECOMMEND)
   const { sent } = await send(page, 'Try again')
 
-  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id] })
+  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [] })
   await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
   await expect(budgetField(page)).toHaveValue('12 000')
   await page.getByRole('button', { name: /^My parts/ }).click()

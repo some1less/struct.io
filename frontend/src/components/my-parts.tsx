@@ -5,6 +5,7 @@ import { getAllComponents } from '@/lib/api'
 import { categoryLabel, formatPln } from '@/lib/format'
 import { pinPart, pinsTotal, unpinPart } from '@/lib/pins'
 import type { ComponentDto } from '@/lib/types'
+import { useDismiss } from '@/lib/use-dismiss'
 import { cn } from '@/lib/utils'
 import { PixelIcon } from '@/pixel/pixel-icon'
 
@@ -38,32 +39,11 @@ export function MyParts({
       })
   }, [open, parts])
 
-  useEffect(() => {
-    if (!open) return
-    const close = () => {
-      setFailed(false)
-      onOpenChange(false)
-    }
-    // composedPath still holds a row that the click has already removed.
-    const outside = (e: Event) => !e.composedPath().includes(panel.current!)
-    // Capture phase: a button outside that opens the panel runs after this and wins.
-    const onClick = (e: MouseEvent) => outside(e) && close()
-    // Keyboard only: closing on the focus of a mouse press would move the layout before the click.
-    const onFocus = (e: FocusEvent) => outside(e) && (e.target as Element).matches(':focus-visible') && close()
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      close()
-      toggle.current?.focus()
-    }
-    document.addEventListener('click', onClick, true)
-    document.addEventListener('focusin', onFocus)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('click', onClick, true)
-      document.removeEventListener('focusin', onFocus)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, onOpenChange])
+  useDismiss(open, panel, (byEscape) => {
+    setFailed(false)
+    onOpenChange(false)
+    if (byEscape) toggle.current?.focus()
+  })
 
   const total = pinsTotal(pins)
   const over = total > budget

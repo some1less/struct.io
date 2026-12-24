@@ -4,7 +4,7 @@ import { PurposeTiles } from '@/components/purpose-tiles'
 import { Slider } from '@/components/ui/slider'
 import { budgetError, MAX_BUDGET } from '@/lib/budget'
 import { formatPln } from '@/lib/format'
-import type { AppConfig, ComponentDto } from '@/lib/types'
+import type { AppConfig, ComponentDto, GameOption } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { PixelPurpose } from '@/pixel/palette'
 
@@ -22,6 +22,11 @@ export function BuildForm({
   onPins,
   partsOpen,
   onPartsOpen,
+  games,
+  onGames,
+  gamesFirst,
+  gamesOpen,
+  onGamesOpen,
   loading,
   onBuild,
 }: {
@@ -36,6 +41,11 @@ export function BuildForm({
   onPins: (pins: ComponentDto[]) => void
   partsOpen: boolean
   onPartsOpen: (open: boolean) => void
+  games: GameOption[]
+  onGames: (games: GameOption[]) => void
+  gamesFirst: GameOption[]
+  gamesOpen: boolean
+  onGamesOpen: (open: boolean) => void
   loading: boolean
   onBuild: () => void
 }) {
@@ -77,7 +87,17 @@ export function BuildForm({
         <span>{formatPln(MAX_BUDGET)}</span>
       </div>
 
-      <PurposeTiles purpose={purpose} onChoose={onPurpose} />
+      <PurposeTiles
+        purpose={purpose}
+        onChoose={onPurpose}
+        budget={budget}
+        allGames={config?.games ?? []}
+        games={games}
+        onGames={onGames}
+        gamesFirst={gamesFirst}
+        gamesOpen={gamesOpen}
+        onGamesOpen={onGamesOpen}
+      />
       <p role="status" className="text-[13px] text-bad not-empty:mt-1">
         {error}
       </p>
