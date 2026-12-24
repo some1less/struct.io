@@ -1,4 +1,3 @@
-import { filledRow, type BuildRow } from './build'
 import { topPart } from './format'
 import type { Purpose, RecommendationResult } from './types'
 
@@ -28,8 +27,9 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
   if (!purposes.includes(result.purpose as Purpose)) return null
   const cpu = topFor(result, 'Cpu')
   const gpu = topFor(result, 'Gpu')
+  if (!cpu || !gpu) return null
   // A pinned part PassMark does not know has no score, so there is no balance to judge.
-  const scoreOf = (part: typeof cpu) => (part && part.scoreSource !== 'None' ? part.performanceScore : null)
+  const scoreOf = (part: typeof cpu) => (part.scoreSource !== 'None' ? part.performanceScore : null)
   const cpuScore = scoreOf(cpu)
   const gpuScore = scoreOf(gpu)
   if (cpuScore === null || gpuScore === null) return { status: 'unknown', cpuScore, gpuScore, gap: 0, perfect: false }
@@ -41,7 +41,7 @@ export function readBottleneck(result: RecommendationResult, threshold: number, 
   }
   // Praise only real PassMark ratios on both sides, never a heuristic guess.
   const perfect =
-    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu?.scoreSource === 'Benchmark' && gpu?.scoreSource === 'Benchmark'
+    status === 'balanced' && gap <= threshold * PERFECT_SHARE && cpu.scoreSource === 'Benchmark' && gpu.scoreSource === 'Benchmark'
   return { status, cpuScore, gpuScore, gap, perfect }
 }
 
@@ -90,10 +90,9 @@ export function balanceVerdict({ status, cpuScore, gpuScore, gap, perfect }: Bot
 }
 
 // Why there is no verdict when PassMark does not know a part; null when it knows both.
-export function balanceUnknownText(rows: BuildRow[]): string | null {
-  const unscored = (category: 'Cpu' | 'Gpu') => filledRow(rows, category)?.top.scoreSource === 'None'
-  const cpu = unscored('Cpu')
-  const gpu = unscored('Gpu')
+export function balanceUnknownText({ cpuScore, gpuScore }: BottleneckReading): string | null {
+  const cpu = cpuScore === null
+  const gpu = gpuScore === null
   if (cpu && gpu) return 'PassMark has no result for these two parts, so we cannot compare them.'
   if (cpu) return 'PassMark has no result for this processor, so we cannot compare it with the card.'
   if (gpu) return 'PassMark has no result for this card, so we cannot compare it with the processor.'

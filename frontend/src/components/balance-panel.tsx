@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Reveal } from '@/components/ui/reveal'
 import { balanceUnknownText, balanceVerdict, type BalanceZone, type BottleneckReading } from '@/lib/bottleneck'
-import type { BuildRow } from '@/lib/build'
 
 const LABELS: [BalanceZone, string, string][] = [
   ['cpu-weak', 'Processor too weak', ''],
@@ -21,7 +20,7 @@ function shade(cell: number, marked: BalanceZone) {
   return `color-mix(in srgb, color-mix(in srgb, #ee7f1b ${t * 100}%, #f8cf52) ${k * (60 + 40 * t)}%, #fff)`
 }
 
-export function BalancePanel({ rows, reading, threshold }: { rows: BuildRow[]; reading: BottleneckReading | null; threshold: number }) {
+export function BalancePanel({ reading, threshold }: { reading: BottleneckReading; threshold: number }) {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -31,12 +30,12 @@ export function BalancePanel({ rows, reading, threshold }: { rows: BuildRow[]; r
     return () => removeEventListener('keydown', close)
   }, [open])
 
-  const unknown = balanceUnknownText(rows)
-  const verdict = !unknown && reading ? balanceVerdict(reading, threshold) : null
+  const unknown = balanceUnknownText(reading)
+  const verdict = unknown ? null : balanceVerdict(reading, threshold)
   if (!unknown && !verdict) return null
 
   const scores =
-    reading && reading.cpuScore !== null && reading.gpuScore !== null
+    reading.cpuScore !== null && reading.gpuScore !== null
       ? ` Here: processor ${Math.round(reading.cpuScore * 100)}, card ${Math.round(reading.gpuScore * 100)}.`
       : ''
 

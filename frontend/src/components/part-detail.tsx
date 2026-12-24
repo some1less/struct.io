@@ -83,7 +83,7 @@ export function PartDetail({
         )}
       </div>
       {reading && (row.category === 'Cpu' || row.category === 'Gpu') && (
-        <BalancePanel rows={rows} reading={reading} threshold={threshold} />
+        <BalancePanel reading={reading} threshold={threshold} />
       )}
     </div>
   )

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { balanceUnknownText, balanceVerdict, readBottleneck } from './bottleneck'
-import { buildRows } from './build'
 import { result, slot } from './test-fixtures'
 import type { RecommendationResult } from './types'
 
@@ -32,8 +31,15 @@ describe('readBottleneck', () => {
     expect(readBottleneck(resultWith({ Cpu: 0.8, Gpu: 0.9 }), 0.05, ['Gaming'])?.status).toBe('cpu-bound')
   })
 
-  it('is unknown without both a CPU and a GPU', () => {
-    expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])?.status).toBe('unknown')
+  it('gives no reading without both a CPU and a GPU', () => {
+    expect(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])).toBeNull()
+    expect(readBottleneck(resultWith({ Gpu: 0.8 }), 0.15, ['Gaming'])).toBeNull()
+  })
+
+  it('gives no reading for an unscored processor without a card', () => {
+    const r = resultWith({ Cpu: 0 })
+    r.slots[0].recommendations[0].scoreSource = 'None'
+    expect(readBottleneck(r, 0.15, ['Gaming'])).toBeNull()
   })
 
   it('is unknown, with no score for the unscored part', () => {
@@ -95,22 +101,24 @@ describe('balanceVerdict', () => {
   })
 
   it('gives no verdict when a score is missing', () => {
-    expect(balanceVerdict(readBottleneck(resultWith({ Cpu: 0.8 }), 0.15, ['Gaming'])!, 0.15)).toBeNull()
+    const r = resultWith({ Cpu: 0.8, Gpu: 0 })
+    r.slots[1].recommendations[0].scoreSource = 'None'
+    expect(balanceVerdict(readBottleneck(r, 0.15, ['Gaming'])!, 0.15)).toBeNull()
   })
 })
 
 describe('balanceUnknownText', () => {
-  const rows = (cpu: 'Benchmark' | 'None', gpu: 'Benchmark' | 'None') =>
-    buildRows(result([slot('Cpu', {}, { source: cpu }), slot('Gpu', {}, { source: gpu })]))
+  const text = (cpu: 'Benchmark' | 'None', gpu: 'Benchmark' | 'None') =>
+    balanceUnknownText(readBottleneck(result([slot('Cpu', {}, { source: cpu }), slot('Gpu', {}, { source: gpu })]), 0.15, ['Gaming'])!)
 
   it('names the part PassMark does not know', () => {
-    expect(balanceUnknownText(rows('None', 'Benchmark'))).toBe(
+    expect(text('None', 'Benchmark')).toBe(
       'PassMark has no result for this processor, so we cannot compare it with the card.',
     )
-    expect(balanceUnknownText(rows('Benchmark', 'None'))).toBe(
+    expect(text('Benchmark', 'None')).toBe(
       'PassMark has no result for this card, so we cannot compare it with the processor.',
     )
-    expect(balanceUnknownText(rows('None', 'None'))).toBe('PassMark has no result for these two parts, so we cannot compare them.')
-    expect(balanceUnknownText(rows('Benchmark', 'Benchmark'))).toBeNull()
+    expect(text('None', 'None')).toBe('PassMark has no result for these two parts, so we cannot compare them.')
+    expect(text('Benchmark', 'Benchmark')).toBeNull()
   })
 })
