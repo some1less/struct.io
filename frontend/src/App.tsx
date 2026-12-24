@@ -127,7 +127,7 @@ export default function App() {
           ) : loading ? (
             <BuildSkeleton />
           ) : (
-            failure && <BuildProblem {...failure} onRetry={run} onOpenParts={openParts} />
+            failure && <BuildProblem {...failure} onRetry={run} onOpenParts={openParts} onChangeBudget={editBudget} />
           )}
         </div>
 
