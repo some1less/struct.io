@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Struct.BLL.Core;
+using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
 
 namespace Struct.API.Controllers;
@@ -11,8 +12,11 @@ public class ConfigController : ControllerBase
     private readonly RecommendationSettings _recommendation;
     private readonly ObjectiveSettings _objective;
 
-    public ConfigController(RecommendationSettings recommendation, ObjectiveSettings objective)
+    private readonly GameBudgets? _games;
+
+    public ConfigController(RecommendationSettings recommendation, ObjectiveSettings objective, GameBudgets? games = null)
     {
+        _games = games;
         _recommendation = recommendation;
         _objective = objective;
     }
@@ -23,6 +27,7 @@ public class ConfigController : ControllerBase
         _recommendation.MinBudget,
         Purposes = Enum.GetValues<Purpose>(),
         _objective.BottleneckThreshold,
-        BottleneckPurposes = _objective.BottleneckPurposes ?? Enum.GetValues<Purpose>()
+        BottleneckPurposes = _objective.BottleneckPurposes ?? Enum.GetValues<Purpose>(),
+        Games = _games?.Games ?? []
     });
 }

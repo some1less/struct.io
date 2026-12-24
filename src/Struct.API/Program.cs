@@ -4,6 +4,7 @@ using Struct.API.Extensions.Seeding;
 using Struct.API.Extensions.Seeding.Parsers;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
+using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
@@ -81,7 +82,13 @@ builder.Services.AddScoped(sp => new MultiStartSolver(
     sp.GetRequiredService<GreedyLocalSearchSolver>(), sp.GetRequiredService<BuildObjective>()));
 // The live API runs greedy + local search from every platform; the evaluation harness resolves each solver by its type.
 builder.Services.AddScoped<IBuildSolver>(sp => sp.GetRequiredService<MultiStartSolver>());
-builder.Services.AddScoped<IRecommendationEngine, RecommendationEngine>();
+builder.Services.AddScoped<RecommendationEngine>();
+builder.Services.AddScoped<IRecommendationEngine>(sp =>
+    ActivatorUtilities.CreateInstance<GameRecommendationEngine>(sp, sp.GetRequiredService<RecommendationEngine>()));
+builder.Services.AddSingleton(sp => Bind<GameSettings>("Engine:Games").Validated(sp.GetRequiredService<RecommendationSettings>()));
+builder.Services.AddSingleton(sp => GameCatalog.FromCsv(Path.Combine(builder.Environment.ContentRootPath,
+    builder.Configuration["Seeding:BenchmarksPath"]!, GameCatalog.FileName), sp.GetRequiredService<IBenchmarkProvider>()));
+builder.Services.AddSingleton<GameBudgets>();
 
 
 /* DATA SEEDING - ONES AND FORALL*/
@@ -110,6 +117,16 @@ using (var scope = app.Services.CreateScope())
 
     await services.GetRequiredService<DatabaseSeeder>()
         .SeedFromDirectoryAsync(pathToCleanDb, services.GetRequiredService<IBenchmarkProvider>());
+
+    services.GetRequiredService<GameSettings>();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var budgets = services.GetRequiredService<GameBudgets>();
+    var leftOut = await budgets.ComputeAsync(services.GetRequiredService<GameCatalog>(), services.GetRequiredService<IComponentRepository>(),
+        services.GetRequiredService<ICompatibilityEngine>(), services.GetRequiredService<IBenchmarkProvider>(),
+        services.GetRequiredService<RecommendationSettings>());
+    app.Logger.LogInformation("Minimum budgets of {Count} games computed in {Ms} ms.", budgets.Games.Count, clock.ElapsedMilliseconds);
+    if (leftOut.Count > 0)
+        app.Logger.LogWarning("No build meets the minimum requirements of these games, so they are not offered: {Games}.", string.Join(", ", leftOut));
 }
 
 if (app.Environment.IsDevelopment())

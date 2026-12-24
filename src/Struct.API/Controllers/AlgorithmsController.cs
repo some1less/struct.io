@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
+using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Services.Interfaces;
 
@@ -18,13 +19,16 @@ public class AlgorithmsController : ControllerBase
     private readonly ICompatibilityEngine _compatibilityEngine;
     private readonly IComponentService _componentService;
     private readonly RecommendationSettings _settings;
+    private readonly GameBudgets? _games;
 
     public AlgorithmsController(
         IRecommendationEngine recommendationEngine,
         ICompatibilityEngine compatibilityEngine,
         IComponentService componentService,
-        RecommendationSettings settings)
+        RecommendationSettings settings,
+        GameBudgets? games = null)
     {
+        _games = games;
         _recommendationEngine = recommendationEngine;
         _compatibilityEngine = compatibilityEngine;
         _componentService = componentService;
@@ -45,6 +49,11 @@ public class AlgorithmsController : ControllerBase
             return BadRequest(new { Message = $"Budget is too high. Maximum budget is {Money.Zl(MaxBudget)}." });
         }
 
+        if (GamesError(request) is { } error)
+        {
+            return BadRequest(new { Message = error });
+        }
+
         RecommendationResult result;
         try
         {
@@ -61,6 +70,21 @@ public class AlgorithmsController : ControllerBase
         }
 
         return Ok(result);
+    }
+
+    private string? GamesError(RecommendationRequest request)
+    {
+        if (request.Games.Length == 0) return null;
+        if (request.Purpose != Purpose.Gaming) return "Games can be picked only for the Gaming purpose.";
+
+        foreach (var id in request.Games)
+        {
+            var game = _games?.Games.FirstOrDefault(g => g.Id == id);
+            if (game == null) return $"Unknown game '{id}'.";
+            if (request.Budget < game.MinBudget) return $"{game.Name} needs a budget of at least {Money.Zl(game.MinBudget)}.";
+        }
+
+        return null;
     }
 
     [HttpPost("validate-build")]

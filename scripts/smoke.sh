@@ -25,6 +25,13 @@ check "unknown purpose" 400 -X POST "$BASE/api/algorithms/recommend" \
 check "budget below minimum" 400 -X POST "$BASE/api/algorithms/recommend" \
   -H 'Content-Type: application/json' -d '{"budget":1000,"purpose":"Gaming"}'
 
+check "recommend with a game" 200 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Gaming","games":["counter-strike-2"]}'
+check "unknown game" 400 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Gaming","games":["no-such-game"]}'
+check "game with Work" 400 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Work","games":["counter-strike-2"]}'
+
 check "validate empty build" 400 -X POST "$BASE/api/algorithms/validate-build" \
   -H 'Content-Type: application/json' -d '[]'
 ids=$(curl -fs -X POST "$BASE/api/algorithms/recommend" -H 'Content-Type: application/json' \
