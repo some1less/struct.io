@@ -170,6 +170,12 @@ test('inputs changed during a build: the result is for the sent request, Undo re
   await expect(budgetField(page)).toHaveValue('12 000')
   await expect(tile(page, 'Gaming')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+
+  // "Build it" is still disabled when Undo is pressed here, so it cannot take the focus.
+  await budgetField(page).fill('100')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(budgetField(page)).toBeFocused()
+  await expect(budgetField(page)).toHaveValue('12 000')
 })
 
 test('server failure: "Try again" works and keeps the budget and the parts', async ({ page, request }) => {

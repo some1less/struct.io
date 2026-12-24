@@ -68,7 +68,7 @@ export default function App() {
     choosePurpose(built.input.purpose)
     setBudget(built.input.budget)
     setPins(built.input.pins)
-    document.getElementById('build')?.focus({ preventScroll: true })
+    budgetRef.current?.focus({ preventScroll: true })
   }
 
   return (

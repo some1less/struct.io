@@ -84,7 +84,6 @@ export function BuildForm({
 
       <button
         type="button"
-        id="build"
         onClick={onBuild}
         disabled={loading || invalid}
         className={cn(
