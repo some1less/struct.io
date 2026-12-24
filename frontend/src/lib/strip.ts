@@ -12,9 +12,9 @@ export function stripFor(
   const filled = rows.filter((r) => 'top' in r)
   const partial = filled.length < rows.length
   const status = reading?.status
-  const forGames = reading?.forGames
-  const weak = forGames ? null : status === 'cpu-bound' ? 'processor' : status === 'gpu-bound' ? 'graphics card' : null
-  const stronger = !forGames ? null : status === 'gpu-bound' ? 'processor' : status === 'cpu-bound' ? 'graphics card' : null
+  const weaker = status === 'cpu-bound' ? 'processor' : status === 'gpu-bound' ? 'graphics card' : null
+  // A gap made for picked games is no fault: name the stronger part and do not warn.
+  const weak = reading?.forGames ? null : weaker
   const unmet = partial ? 0 : result.unmetGames.length
   const picked = result.games.length
   const gameWord = (n: number) => `${n} game${n > 1 ? 's' : ''}`
@@ -28,8 +28,8 @@ export function stripFor(
   if (status && !partial) {
     const text = weak
       ? `Not balanced: weak ${weak}`
-      : stronger
-        ? `Stronger ${stronger}`
+      : weaker
+        ? `Stronger ${weaker === 'processor' ? 'graphics card' : 'processor'}`
         : status === 'unknown'
           ? 'Balance unknown'
           : 'Balanced'

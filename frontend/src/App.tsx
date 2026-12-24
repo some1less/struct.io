@@ -40,6 +40,8 @@ export default function App() {
   function editBudget() {
     budgetRef.current?.focus()
     budgetRef.current?.select()
+    // WebKit does not scroll to a field that is focused and then selected.
+    budgetRef.current?.scrollIntoView({ block: 'center' })
   }
 
   function run() {
@@ -70,7 +72,7 @@ export default function App() {
     const tile = document.getElementById(`purpose-${next}`)!.getBoundingClientRect()
     setWaveFrom({ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 })
     setPurpose(next)
-    setGamesFirst(games)
+    if (next !== purpose) setGamesFirst(games)
   }
 
   function undo() {

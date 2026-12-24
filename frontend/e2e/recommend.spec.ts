@@ -140,7 +140,8 @@ test('an empty, too low or too high budget sends nothing', async ({ page, reques
     await expect(page.getByText(message)).toBeVisible()
     await expect(buildButton(page)).toBeDisabled()
     await budgetField(page).press('Enter')
-    await buildButton(page).click({ force: true })
+    // Not a forced click: in WebKit it lands while the page scrolls back to the caret.
+    await buildButton(page).dispatchEvent('click')
   }
   expect(sent).toBe(0)
 })
@@ -319,6 +320,20 @@ test('a picked game is sent and counted; Work sends none', async ({ page, reques
   await tile(page, 'Work').click()
   const work = await send(page)
   expect(work.sent.games).toEqual([])
+})
+
+test('a picked game leads the closed list once the list closes', async ({ page, request }) => {
+  const games = await gamesOf(request)
+  const last = games.at(-1)!
+  await open(page)
+  const closed = page.locator('.door-few .game-row')
+  await expect(closed.first()).toHaveText(games[0].name)
+
+  await allGames(page).click()
+  await page.getByRole('group', { name: 'Games' }).getByRole('button', { name: last.name }).click()
+  await doneButton(page).click()
+
+  await expect(closed.first()).toHaveText(last.name)
 })
 
 test('games by keyboard: Enter opens on Done, Space picks, Escape returns', async ({ page, request }) => {
