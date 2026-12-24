@@ -73,6 +73,10 @@ test('first load: controls come from /api/config and a complete build renders', 
   const link = page.getByRole('link', { name: 'Open on x-kom' })
   if (gpu.sourceUrl?.startsWith('https://')) await expect(link).toHaveAttribute('href', gpu.sourceUrl)
   else await expect(link).toHaveCount(0)
+  // The headline is drawn only once its font has loaded.
+  const painted = `[document.querySelector('h1 canvas')].some((c) =>
+    c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0))`
+  await expect.poll(() => page.evaluate<boolean>(painted)).toBe(true)
   // The first build never moves the page.
   expect(await page.evaluate<number>('scrollY')).toBe(0)
 })

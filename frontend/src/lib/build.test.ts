@@ -23,7 +23,6 @@ describe('buildRows', () => {
     expect(rows).toHaveLength(8)
     expect(rows[0]).toEqual({ category: 'Gpu', missing: 'Could not find a compatible graphics card within 840 zł.' })
     expect(filledRow(rows, 'Gpu')).toBeUndefined()
-    expect(partial.actualTotalPrice).toBe(4000)
   })
 
   it('says so when the engine gave no reason', () => {

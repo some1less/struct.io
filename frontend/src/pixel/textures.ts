@@ -109,10 +109,7 @@ function draw(): Record<string, string> {
   return vars
 }
 
-let drawn: Record<string, string> | null = null
-
-/** Draws the textures once and sets the variables that pixel.css reads. */
+/** Draws the textures and sets the variables that pixel.css reads. */
 export function applyTextures(root: HTMLElement): void {
-  drawn ??= draw()
-  for (const [name, value] of Object.entries(drawn)) root.style.setProperty(name, value)
+  for (const [name, value] of Object.entries(draw())) root.style.setProperty(name, value)
 }

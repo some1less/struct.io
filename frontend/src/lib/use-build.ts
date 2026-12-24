@@ -1,12 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
 import { pinsTotal } from './pins'
-import type { PixelPurpose } from '@/pixel/palette'
-import type { AppConfig, ComponentDto, RecommendationRequest, RecommendationResult } from './types'
+import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
 
 export interface BuildInput {
   budget: number
-  purpose: PixelPurpose
+  purpose: Exclude<Purpose, 'Office'>
   pins: ComponentDto[]
 }
 
