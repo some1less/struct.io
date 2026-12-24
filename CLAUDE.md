@@ -67,7 +67,7 @@ Classic 3-layer split, each a separate project referenced one direction only (`A
 3. **Budget redistribution**: leftover (or overspend) from a slot cascades proportionally onto the remaining slots' budgets by their weights.
 
 - `CompatibilityEngine` is **side-effect-free**: it clones the `BuildContext`, assigns the candidate, and runs socket / RAM / power / physical-clearance rules. A **missing spec means the check is skipped (silent pass)** — intentional, for dirty scraped data. Rules read string specs out of `TechnicalSpecs`.
-- `PerformanceScorer` hands each part to its category scorer (`CategoryScorers.cs`): CPU and GPU are PassMark ratios, the others come from specs with parameters in `Engine:Scoring`, and the PSU scores 0. An SSD mixes capacity with its `DiskMark` spec (log-scaled between `HddDiskMark` and `ReferenceDiskMark`); a missing mark, like an HDD, has speed 0. `Display` (√) is only for the UI and the bottleneck check. Scores are comparable only *within* a category, not across.
+- `PerformanceScorer` hands each part to its category scorer (`CategoryScorers.cs`): CPU and GPU are PassMark ratios, the others come from specs with parameters in `Engine:Scoring`, and the PSU scores 0. An SSD mixes capacity with its `DiskMark` spec (log-scaled between `HddDiskMark` and `ReferenceDiskMark`). Speed above `EnoughDiskMark` and capacity above `EnoughGb` (HDDs too) add nothing. A missing mark, like an HDD, has speed 0. `Display` (√) is only for the UI and the bottleneck check. Scores are comparable only *within* a category, not across.
 
 ### Component catalog flow
 

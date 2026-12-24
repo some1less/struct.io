@@ -108,6 +108,16 @@ public class PerformanceScorerTests
         Assert.True(Score("40000") > Score("20000"));
     }
 
+    [Fact]
+    public void Storage_AboveEnoughSpeedAndCapacity_ScoresNoMore()
+    {
+        double Score(string gb, string mark) => Scorer().CalculateScore(Drive(Category.Ssd, "SSD", gb, mark), Purpose.Gaming);
+
+        Assert.Equal(Score("4000", "40000"), Score("8000", "80000"));
+        Assert.True(Score("4000", "40000") > Score("4000", "39000"));
+        Assert.True(Score("4000", "40000") > Score("3900", "40000"));
+    }
+
     [LocalCatalogFact]
     public void RealCatalog_EverySsd_HasADiskMark()
     {
@@ -122,7 +132,7 @@ public class PerformanceScorerTests
     {
         var scorer = Scorer();
         Assert.Equal(0.3 * Math.Log2(1000 / 250.0) / 7, scorer.CalculateScore(Drive(Category.Ssd, "SSD", "1000"), Purpose.Gaming), precision: 6);
-        Assert.Equal(0.3, scorer.CalculateScore(ComponentBuilder.New(Category.Ssd, "d").Spec("Capacity", "64000"), Purpose.Gaming), precision: 6);
+        Assert.Equal(0.3 * Math.Log2(4000 / 250.0) / 7, scorer.CalculateScore(ComponentBuilder.New(Category.Ssd, "d").Spec("Capacity", "64000"), Purpose.Gaming), precision: 6);
         Assert.Equal(0, scorer.CalculateScore(Part(Category.Ssd), Purpose.Gaming));
     }
 
@@ -216,6 +226,10 @@ public class PerformanceScorerTests
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { SpeedShare = new() { [Purpose.Gaming] = 0.7 } } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { HddDiskMark = 0 } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { ReferenceDiskMark = shipped.Storage.HddDiskMark } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { EnoughDiskMark = 90001 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { EnoughGb = 250 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { EnoughGb = 32001 } }).Validated());
+        Assert.Throws<InvalidOperationException>(() => (shipped with { Storage = shipped.Storage with { EnoughDiskMark = 0 } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { ReferenceMhz = -1 } }).Validated());
         Assert.Throws<InvalidOperationException>(() => (shipped with { Ram = shipped.Ram with { EnoughGb = new() { [Purpose.Gaming] = 32 } } }).Validated());
     }
