@@ -12,4 +12,8 @@ public class RecommendationResult
     public PowerFacts? Power { get; set; }
     public List<SlotRecommendation> Slots { get; set; } = new();
     public List<FailedSlot> FailedSlots { get; set; } = new();
+    public string[] Games { get; set; } = [];
+
+    /// <summary>Picked games whose minimum requirements the shown build misses.</summary>
+    public string[] UnmetGames { get; set; } = [];
 }

@@ -9,4 +9,7 @@ public class RecommendationRequest
 
     /// <summary>Parts the user fixed; the build is completed around them.</summary>
     public int[] PinnedComponentIds { get; set; } = [];
+
+    /// <summary>Game ids; Gaming only. Empty changes nothing.</summary>
+    public string[] Games { get; set; } = [];
 }
