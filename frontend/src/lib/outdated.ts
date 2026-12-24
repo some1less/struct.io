@@ -1,7 +1,7 @@
 import type { RecommendationRequest } from './types'
 
 const ids = (r: RecommendationRequest) => [...r.pinnedComponentIds].sort((a, b) => a - b).join(',')
-const games = (r: RecommendationRequest) => [...r.games].sort().join(',')
+const games = (r: RecommendationRequest) => [...r.games].sort((a, b) => a.localeCompare(b)).join(',')
 
 // What differs between the inputs on screen and the request that produced the shown build.
 export function changedInputs(built: RecommendationRequest, now: RecommendationRequest): string | null {
