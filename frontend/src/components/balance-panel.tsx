@@ -62,8 +62,8 @@ export function BalancePanel({ reading, threshold }: { reading: BottleneckReadin
           </p>
         </div>
       </Reveal>
-      <p className={`mt-0.5 text-muted ${verdict ? 'mb-3' : ''}`}>{verdict?.text ?? unknown}</p>
-      {verdict && (
+      <p className={`mt-0.5 text-muted ${verdict?.cell != null ? 'mb-3' : ''}`}>{verdict?.text ?? unknown}</p>
+      {verdict && verdict.cell !== null && (
         <>
           <div aria-hidden="true" className="grid h-5 grid-cols-[repeat(33,1fr)] items-center gap-0.5">
             {Array.from({ length: 33 }, (_, i) =>

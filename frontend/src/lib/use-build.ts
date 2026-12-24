@@ -1,18 +1,21 @@
 import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
+import { fits } from './games'
 import { pinsTotal } from './pins'
-import type { AppConfig, ComponentDto, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type { AppConfig, ComponentDto, GameOption, Purpose, RecommendationRequest, RecommendationResult } from './types'
 
 export interface BuildInput {
   budget: number
   purpose: Exclude<Purpose, 'Office'>
   pins: ComponentDto[]
+  games: GameOption[]
 }
 
-export const toRequest = ({ budget, purpose, pins }: BuildInput): RecommendationRequest => ({
+export const toRequest = ({ budget, purpose, pins, games }: BuildInput): RecommendationRequest => ({
   budget,
   purpose,
   pinnedComponentIds: pins.map((c) => c.id),
+  games: purpose === 'Gaming' ? games.filter((g) => fits(g, budget)).map((g) => g.id) : [],
 })
 
 export interface BuildFailure {
@@ -20,6 +23,7 @@ export interface BuildFailure {
   message: string
   /** The parts that were sent cost more than the budget that was sent. */
   overBudget: boolean
+  hasParts: boolean
 }
 
 interface Outcome {
@@ -63,6 +67,7 @@ export function useBuild() {
               kind: e instanceof RequestRejected ? 'rejected' : 'server',
               message: e instanceof Error ? e.message : 'Something went wrong.',
               overBudget: pinsTotal(input.pins) > input.budget,
+              hasParts: input.pins.length > 0,
             },
           }),
       )

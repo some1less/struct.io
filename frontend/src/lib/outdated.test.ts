@@ -6,12 +6,23 @@ const req = (over: Partial<RecommendationRequest> = {}): RecommendationRequest =
   budget: 9000,
   purpose: 'Gaming',
   pinnedComponentIds: [1, 2],
+  games: [],
   ...over,
 })
 
 describe('changedInputs', () => {
   it('is null for the same inputs, whatever the pin order', () => {
     expect(changedInputs(req(), req({ pinnedComponentIds: [2, 1] }))).toBeNull()
+  })
+
+  it('names the games, whatever their order', () => {
+    expect(changedInputs(req({ games: ['a', 'b'] }), req({ games: ['b', 'a'] }))).toBeNull()
+    expect(changedInputs(req(), req({ games: ['a'] }))).toBe('Games changed.')
+    expect(changedInputs(req(), req({ games: ['a'], budget: 9100, pinnedComponentIds: [] }))).toBe('Budget, games and parts changed.')
+  })
+
+  it('does not name the games on a change of purpose', () => {
+    expect(changedInputs(req({ games: ['a'] }), req({ purpose: 'Work' }))).toBe('Purpose changed.')
   })
 
   it.each([

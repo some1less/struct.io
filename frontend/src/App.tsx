@@ -21,7 +21,7 @@ export default function App() {
   const [purpose, setPurpose] = useState<PixelPurpose>('Gaming')
   const [budget, setBudget] = useState(START_BUDGET)
   const buildFirst = useCallback(
-    (saved: ComponentDto[]) => void build({ budget: START_BUDGET, purpose: 'Gaming', pins: saved }),
+    (saved: ComponentDto[]) => void build({ budget: START_BUDGET, purpose: 'Gaming', pins: saved, games: [] }),
     [build],
   )
   const { pins, setPins, dropped, clearDropped } = useSavedPins(buildFirst)
@@ -31,7 +31,7 @@ export default function App() {
   const budgetRef = useRef<HTMLInputElement>(null)
   const [answerRef, glideToAnswer] = useGlide(loading, built ?? failure)
 
-  const changed = built && !loading ? changedInputs(toRequest(built.input), toRequest({ budget, purpose, pins })) : null
+  const changed = built && !loading ? changedInputs(toRequest(built.input), toRequest({ budget, purpose, pins, games: [] })) : null
 
   function editBudget() {
     budgetRef.current?.focus()
@@ -45,7 +45,7 @@ export default function App() {
     glideToAnswer()
     // The pressed button gets disabled or replaced, which would drop the focus to body.
     answerRef.current?.focus({ preventScroll: true })
-    void build({ budget, purpose, pins })
+    void build({ budget, purpose, pins, games: [] })
   }
 
   function openParts() {

@@ -39,6 +39,37 @@ describe('stripFor', () => {
     })
   })
 
+  it('counts the picked games', () => {
+    expect(strip(result(full(), { games: ['a'] })).texts).toContain('1 game picked')
+    expect(strip(result(full(), { games: ['a', 'b'] })).texts).toContain('2 games picked')
+  })
+
+  it('warns about unmet games, but a partial build wins', () => {
+    const s = strip(result(full(), { games: ['a', 'b'], unmetGames: ['a'] }))
+    expect(s.tone).toBe('warn')
+    expect(s.warned).toEqual(['Below the minimum of 1 game'])
+
+    const slots = full().filter((x) => x.category !== 'Case')
+    const partial = strip(result(slots, { games: ['a'], unmetGames: ['a'] }))
+    expect(partial.tone).toBe('bad')
+    expect(partial.warned).toEqual(['Not complete: 7 of 8 parts'])
+  })
+
+  it.each([
+    [{ Cpu: 0.4 }, 'Stronger graphics card'],
+    [{ Gpu: 0.4 }, 'Stronger processor'],
+  ])('does not warn about a gap made for the games: %o', (scores, text) => {
+    const s = strip(result(full(scores), { games: ['a'] }))
+    expect(s.tone).toBe('good')
+    expect(s.texts).toContain(text)
+    expect(s.texts).not.toContain('Balanced')
+  })
+
+  it('still warns about a gap with a pinned card', () => {
+    const slots = full({ Cpu: 0.4 }).map((x) => (x.category === 'Gpu' ? { ...x, isPinned: true } : x))
+    expect(strip(result(slots, { games: ['a'] })).warned).toEqual(['Not balanced: weak processor'])
+  })
+
   it('has no balance item for Work', () => {
     expect(strip(result(full({ Cpu: 0.4 }), { purpose: 'Work' }))).toEqual({
       tone: 'good',

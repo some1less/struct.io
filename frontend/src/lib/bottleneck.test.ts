@@ -9,7 +9,7 @@ function resultWith(scores: Record<string, number>, heuristic: string[] = []): R
     allocatedBudget: 0,
     recommendations: [{ rank: 1, performanceScore, scoreSource: heuristic.includes(category) ? 'Heuristic' : 'Benchmark' }],
   }))
-  return { purpose: 'Gaming', slots } as unknown as RecommendationResult
+  return { purpose: 'Gaming', slots, games: [] } as unknown as RecommendationResult
 }
 
 describe('readBottleneck', () => {
@@ -92,8 +92,8 @@ describe('balanceVerdict', () => {
     const zones = { 'cpu-weak': [0, 10], balanced: [11, 21], 'gpu-weak': [22, 32] }
     for (let cpu = 0; cpu <= 100; cpu++) {
       const v = verdict(cpu / 100, 0.5)
-      expect(v.cell).toBeGreaterThanOrEqual(zones[v.zone][0])
-      expect(v.cell).toBeLessThanOrEqual(zones[v.zone][1])
+      expect(v.cell!).toBeGreaterThanOrEqual(zones[v.zone][0])
+      expect(v.cell!).toBeLessThanOrEqual(zones[v.zone][1])
     }
     expect(verdict(0.7, 0.7).cell).toBe(16)
     expect(verdict(1, 0).cell).toBe(32)
@@ -104,6 +104,34 @@ describe('balanceVerdict', () => {
     const r = resultWith({ Cpu: 0.8, Gpu: 0 })
     r.slots[1].recommendations[0].scoreSource = 'None'
     expect(balanceVerdict(readBottleneck(r, 0.15, ['Gaming'])!, 0.15)).toBeNull()
+  })
+})
+
+describe('a build for picked games', () => {
+  const reading = (cpu: number, gpu: number, isPinned = false) => {
+    const slots = [slot('Cpu', {}, { score: cpu, isPinned }), slot('Gpu', {}, { score: gpu })]
+    return readBottleneck(result(slots, { games: ['a'] }), 0.15, ['Gaming'])!
+  }
+
+  it('is for the games only when the user pinned neither part', () => {
+    expect(reading(0.9, 0.5).forGames).toBe(true)
+    expect(reading(0.9, 0.5, true).forGames).toBe(false)
+    expect(balanceVerdict(reading(0.9, 0.5, true), 0.15)).toMatchObject({ title: 'The graphics card is too weak for this processor' })
+  })
+
+  it.each([
+    [0.9, 0.5, 'The processor is stronger than the graphics card'],
+    [0.5, 0.9, 'The graphics card is stronger than the processor'],
+  ])('states the gap without a scale: cpu %s, gpu %s', (cpu, gpu, title) => {
+    expect(balanceVerdict(reading(cpu, gpu), 0.15)).toMatchObject({
+      title,
+      text: 'With games picked, we build for the games, not for an even balance.',
+      cell: null,
+    })
+  })
+
+  it('keeps the usual verdict and scale within the threshold', () => {
+    expect(balanceVerdict(reading(0.8, 0.77), 0.15)).toMatchObject({ title: 'Processor and graphics card match', cell: 17 })
   })
 })
 
