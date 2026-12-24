@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mapster;
 using Microsoft.AspNetCore.Mvc;
 using Struct.API.Controllers;
@@ -139,6 +140,65 @@ public class GameSteeringTests
         Assert.Equal("32GB kit", Chosen(result, Category.Ram));
     }
 
+    // Every slot but CPU, GPU and RAM, one part each: 2350 zł.
+    private static List<Component> Rest() => CatalogFactory.FullCoherentCatalog()
+        .Where(c => c.Category is not (Category.Cpu or Category.Gpu or Category.Ram)).ToList();
+
+    private static Component Cpu(string name, double boost, decimal price, int threads = 16, string socket = "AM5") =>
+        ComponentBuilder.New(Category.Cpu, name).Price(price).Spec("Socket", socket).Spec("MemoryType", "DDR5").Spec("TDP", "65")
+            .Spec("Cores", "8").Spec("Threads", $"{threads}").Spec("BoostClock", boost.ToString(CultureInfo.InvariantCulture));
+
+    [Theory]
+    [InlineData("a", "fast cpu", "small card")]
+    [InlineData("b", "slow cpu", "big card")]
+    public async Task Gain_DecidesWhetherTheMoneyGoesToTheCpuOrTheGpu(string id, string cpu, string gpu)
+    {
+        var others = Rest();
+        Component slow = Cpu("slow cpu", 3, 900), fast = Cpu("fast cpu", 5.4, 1900), ram = Ram(32, 500),
+            small = Gpu("small card", 12, 1000), big = Gpu("big card", 22, 2000);
+        var repository = new StubComponentRepository([.. others, slow, fast, ram, small, big]);
+        var today = Build([.. others, slow, small, ram]);
+        // One upgrade is affordable, not both.
+        var budget = others.Sum(c => c.Price) + 500 + 900 + 1000 + 1000;
+
+        var result = await Engine(repository, Games(Benchmarks, "a,A,0,,,,,,", "b,B,1,,,,,,"), new Fixed(today))
+            .GenerateRecommendationAsync(Request(budget, id));
+
+        Assert.Equal((cpu, gpu), (Chosen(result, Category.Cpu), Chosen(result, Category.Gpu)));
+    }
+
+    [Fact]
+    public async Task APartBelowTheMinimums_IsNotPicked()
+    {
+        var others = Rest();
+        Component old = Cpu("old", 2, 500, threads: 4), fewThreads = Cpu("few threads", 6, 1000, threads: 8),
+            manyThreads = Cpu("many threads", 4, 1000), card = Gpu("card", 12, 1000), ram = Ram(32, 500);
+        var repository = new StubComponentRepository([.. others, old, fewThreads, manyThreads, card, ram]);
+
+        var result = await Engine(repository, Games(Benchmarks, "g,G,0,,,16,,,"), new Fixed(Build([.. others, old, card, ram])))
+            .GenerateRecommendationAsync(Request(12000, "g"));
+
+        Assert.Equal("many threads", Chosen(result, Category.Cpu));
+    }
+
+    [Fact]
+    public async Task GamesThatDoNotFitTogether_GetACompleteBuildWithTodaysRam()
+    {
+        var others = Rest();
+        Component old = Cpu("old cpu", 2, 500), slow = Cpu("slow cpu", 3, 900), big = Ram(32, 1000), little = Ram(16, 100),
+            small = Gpu("small card", 12, 1000), large = Gpu("big card", 22, 2000);
+        var repository = new StubComponentRepository([.. others, old, slow, big, little, small, large]);
+        // Each game fits alone; the big card and 32 GB together do not.
+        var budget = others.Sum(c => c.Price) + 900 + 2000 + 100;
+
+        var result = await Engine(repository, Games(Benchmarks, "card,C,1,,,,22,,", "ram,R,1,,,,,32,"),
+            new Fixed(Build([.. others, old, small, big]))).GenerateRecommendationAsync(Request(budget, "card", "ram"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(("slow cpu", "32GB kit"), (Chosen(result, Category.Cpu), Chosen(result, Category.Ram)));
+        Assert.Equal(["card"], result.UnmetGames);
+    }
+
     [Fact]
     public async Task SteeredBuildNoBetterInCpuOrGpu_TodaysBuildIsShown()
     {
@@ -153,46 +213,50 @@ public class GameSteeringTests
     }
 
     [Fact]
-    public async Task MinimumsNoBuildCanMeet_AreReportedAsUnmet()
+    public async Task APinnedWeakPart_DoesNotCountAgainstTheSteeredBuild()
+    {
+        var others = Rest();
+        Component cpu = Cpu("cpu", 5, 1000), weak = Gpu("weak card", 8, 1000), little = Ram(16, 100), big = Ram(32, 500);
+        var repository = new StubComponentRepository([.. others, cpu, weak, little, big]);
+        var today = Build([.. others, cpu, weak, little]);
+        today.Slots.Single(s => s.Category == "Gpu").IsPinned = true;
+        var request = Request(12000, "g");
+        request.PinnedComponentIds = [weak.Id];
+
+        // CPU and GPU are the same in both builds: only the free RAM decides.
+        var result = await Engine(repository, Games(Benchmarks, "g,G,1,,,,16,32,"), new Fixed(today))
+            .GenerateRecommendationAsync(request);
+
+        Assert.Equal(("weak card", "32GB kit"), (Chosen(result, Category.Gpu), Chosen(result, Category.Ram)));
+        Assert.Equal(["g"], result.UnmetGames);
+    }
+
+    [Fact]
+    public async Task TodayIncomplete_TheCompleteSteeredBuildIsShown()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
         var repository = new StubComponentRepository(catalog);
+        var today = Build(catalog.Where(c => c.Category != Category.Case).ToArray());
+        today.IsSuccess = false;
 
-        var result = await Engine(repository, Games(Benchmarks, "g,G,1,,,,48,,"), Engines.Recommendation(catalog))
+        var result = await Engine(repository, Games(Benchmarks, "g,G,1,,,,,,"), new Fixed(today))
             .GenerateRecommendationAsync(Request(12000, "g"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(["g"], result.UnmetGames);
+        Assert.Equal(8, result.Slots.Count);
     }
 
     [Fact]
-    public async Task PinnedPartBelowTheMinimums_StaysAndIsReported()
+    public async Task AnEmptySlotTheGameNeeds_MakesItUnmet()
     {
-        var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("24GB card", 24, 3000));
+        var catalog = CatalogFactory.WithoutCategory(Category.Gpu);
         var repository = new StubComponentRepository(catalog);
-        var today = new RecommendationEngine(repository, Compatibility, Engines.MultiStart(), Scorer, Benchmarks, TestConfig.Recommendation);
-        var request = Request(12000, "g");
-        request.PinnedComponentIds = [Part(catalog, Category.Gpu).Id];
 
-        var result = await Engine(repository, Games(Benchmarks, "g,G,1,,,,16,,"), today).GenerateRecommendationAsync(request);
+        var result = await Engine(repository, Games(Benchmarks, "needs,N,1,,,,8,,", "any,A,1,,,,,,"), Engines.Recommendation(catalog))
+            .GenerateRecommendationAsync(Request(12000, "needs", "any"));
 
-        Assert.Equal("NVIDIA RTX 4070", Chosen(result, Category.Gpu));
-        Assert.Equal(["g"], result.UnmetGames);
-    }
-
-    [Fact]
-    public async Task SameGainAndMinimums_GiveTheSameBuild()
-    {
-        var catalog = CatalogFactory.GreedyTrapCatalog();
-        var games = Games(Benchmarks, "a,A,0.4,,,,,,", "b,B,0.4,,,,,,");
-        var engine = Engine(new StubComponentRepository(catalog), games, Engines.Recommendation(catalog));
-
-        var a = await engine.GenerateRecommendationAsync(Request(10000, "a"));
-        var b = await engine.GenerateRecommendationAsync(Request(10000, "b"));
-
-        Assert.Equal(a.Slots.Select(s => Chosen(a, Enum.Parse<Category>(s.Category))),
-            b.Slots.Select(s => Chosen(b, Enum.Parse<Category>(s.Category))));
+        Assert.False(result.IsSuccess);
+        Assert.Equal(["needs"], result.UnmetGames);
     }
 
     private static async Task<(GameBudgets Budgets, IReadOnlyList<string> LeftOut)> Budgets(StubComponentRepository repository, GameCatalog games)
@@ -203,21 +267,62 @@ public class GameSteeringTests
     }
 
     [Fact]
-    public async Task MinBudget_BuysACompleteBuild_AndNothingBelowDoes()
+    public async Task MinBudget_IsTheCheapestCompleteBuild_NotTheFirstFound()
+    {
+        var others = Rest().Where(c => c.Category != Category.Motherboard).ToList(); // 1550 zł
+        Component Board(string socket, decimal price) => ComponentBuilder.New(Category.Motherboard, socket + " board").Price(price)
+            .Spec("Socket", socket).Spec("RamType", "DDR5").Spec("FormFactor", "ATX");
+        // The cheaper CPU needs the dear board: 2900 for that pair, 1700 for the other.
+        var repository = new StubComponentRepository([.. others, Cpu("am5", 5, 900), Board("AM5", 2000),
+            Cpu("am4", 5, 1200, socket: "AM4"), Board("AM4", 500),
+            Gpu("card", 12, 1000), Gpu("dear card", 16, 3000), Ram(32, 200), Ram(64, 900)]);
+
+        var (budgets, leftOut) = await Budgets(repository, Games(Benchmarks, "g,G,1,,,,12,,", "never,N,1,,,,48,,"));
+
+        Assert.Equal(4500, Assert.Single(budgets.Games).MinBudget); // 1550 + 1700 + 1000 + 200 = 4450
+        Assert.Equal(["never"], leftOut);
+    }
+
+    [Fact]
+    public async Task MinBudget_IsNeverBelowTheEnginesMinimum()
     {
         var catalog = CatalogFactory.FullCoherentCatalog();
-        catalog.Add(Gpu("cheap 8GB card", 8, 900));
+        catalog.ForEach(c => c.Price = 1);
+
+        var (budgets, _) = await Budgets(new StubComponentRepository(catalog), Games(Benchmarks, "g,G,1,,,,,,"));
+
+        Assert.Equal(TestConfig.Recommendation.MinBudget, Assert.Single(budgets.Games).MinBudget);
+    }
+
+    [Fact]
+    public async Task MinBudget_APartNothingFits_DoesNotStallTheSearch()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        foreach (var part in catalog.Where(c => c.Category is Category.Ram or Category.Psu or Category.Ssd or Category.Case).ToList())
+            catalog.AddRange(Enumerable.Range(0, 80).Select(_ => new Component
+                { Name = part.Name, Brand = part.Brand, Category = part.Category, Price = part.Price, TechnicalSpecs = part.TechnicalSpecs }));
+        // The cheapest CPU and its board have a socket no cooler supports.
+        catalog.Add(Cpu("odd cpu", 5, 1, socket: "NEW"));
+        catalog.Add(ComponentBuilder.New(Category.Motherboard, "odd board").Price(1).Spec("Socket", "NEW").Spec("RamType", "DDR5"));
         var repository = new StubComponentRepository(catalog);
-        var games = Games(Benchmarks, "g,G,1,,,,12,,", "never,Never,1,,,,48,,");
+        var games = Games(Benchmarks, "g,G,1,,,,,,");
 
-        var (budgets, leftOut) = await Budgets(repository, games);
+        var (budgets, _) = await Task.Run(() => Budgets(repository, games)).WaitAsync(TimeSpan.FromSeconds(10));
 
-        var minBudget = Assert.Single(budgets.Games).MinBudget;
-        Assert.Equal(["never"], leftOut);
-        var engine = new RecommendationEngine(GameMinimums.Only(repository, p => GameMinimums.Meets(p, games.Get("g"), Benchmarks)),
-            Compatibility, Engines.Exact(), Scorer, Benchmarks, TestConfig.Recommendation);
-        Assert.True((await engine.GenerateRecommendationAsync(Request(minBudget))).IsSuccess);
-        Assert.False((await engine.GenerateRecommendationAsync(Request(minBudget - 100))).IsSuccess);
+        Assert.Single(budgets.Games);
+    }
+
+    [Fact]
+    public async Task Config_ListsTheGames()
+    {
+        var repository = new StubComponentRepository(CatalogFactory.FullCoherentCatalog());
+        var (budgets, _) = await Budgets(repository, Games(Benchmarks, "g,G,1,,,,,,"));
+
+        var response = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, budgets).Get();
+
+        var body = Assert.IsType<OkObjectResult>(response).Value!;
+        var games = (IReadOnlyList<GameBudget>)body.GetType().GetProperty("Games")!.GetValue(body)!;
+        Assert.Equal("g", Assert.Single(games).Id);
     }
 
     [Theory]
