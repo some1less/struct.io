@@ -1,4 +1,4 @@
-import type { BuildRow, SlotCategory } from '@/lib/build'
+import { filledRow, type BuildRow, type SlotCategory } from '@/lib/build'
 import { categoryLabel, formatPln } from '@/lib/format'
 import { PixelIcon } from '@/pixel/pixel-icon'
 
@@ -20,9 +20,11 @@ export function PartList({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-xs">Graphics card</span>
-            <span className="block leading-[1.3]">Not needed. The processor has its own graphics</span>
+            <span className="block leading-[1.3]">
+              Not needed{filledRow(rows, 'Cpu') && '. The processor has its own graphics'}
+            </span>
           </span>
-          <span>—</span>
+          <span aria-hidden="true">—</span>
         </div>
       )}
       {rows.map((row) => {

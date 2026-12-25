@@ -513,7 +513,7 @@ test('a board the pinned processor rules out: names the socket and opens My part
       const cpu = r.slots.find((s) => s.category === 'Cpu')!.recommendations[0].component
       socket = cpu.technicalSpecs.Socket
       r.slots = r.slots.filter((s) => s.category !== 'Motherboard')
-      r.failedSlots = [{ category: 'Motherboard', reason: `No Motherboard in the catalog fits ${cpu.name}.`, blockedByIds: [cpu.id] }]
+      r.failedSlots = [{ category: 'Motherboard', reason: `No Motherboard we can recommend fits ${cpu.name}.`, blockedByIds: [cpu.id] }]
       r.isSuccess = false
     },
     422,
@@ -540,4 +540,20 @@ test('an unmet task: the header names it and the strip counts it', async ({ page
 
   await expect(page.getByText(`Complete work build, but below the minimum of ${task.name}.`)).toBeVisible()
   await expect(page.locator('.status-strip')).toContainText('Below the minimum of 1 task')
+})
+
+test('no processor and no card: the card row does not speak of the processor’s graphics', async ({ page, request }) => {
+  // In the test catalog, the only processor for this board has no graphics.
+  const board = (await catalog(request)).find((c) => c.name === 'MSI PRO B760M-A WIFI DDR5')!
+  await open(page)
+  await page.getByRole('button', { name: /^My parts/ }).click()
+  await pin(page, board)
+  await tile(page, 'Work').click()
+  await taskRows(page).filter({ hasText: 'Office' }).click()
+
+  await send(page)
+
+  await expect(page.getByRole('button', { name: /^Processor.*Nothing fits/ })).toBeVisible()
+  await expect(page.getByText('Not needed')).toBeVisible()
+  await expect(page.getByText('has its own graphics')).toHaveCount(0)
 })
