@@ -51,7 +51,8 @@ public class CompatibilityEngine : ICompatibilityEngine
         {
             if (!CompareClean(cpuSocket, moboSocket))
             {
-                result.Violations.Add($"Socket mismatch: CPU requires {cpuSocket}, but Motherboard is {moboSocket}.");
+                result.Conflicts.Add(new(ViolationCode.Socket, [Category.Cpu, Category.Motherboard],
+                    $"Socket mismatch: CPU requires {cpuSocket}, but Motherboard is {moboSocket}."));
             }
         }
 
@@ -64,8 +65,9 @@ public class CompatibilityEngine : ICompatibilityEngine
             
             if (!supportedCoolerSockets.Contains(socketToCheck.Replace(" ", "").ToUpperInvariant()))
             {
-                var source = cpuSocket != null ? "CPU" : "Motherboard";
-                result.Violations.Add($"Cooler incompatibility: Cooler does not support {source} socket {socketToCheck}.");
+                var (source, slot) = cpuSocket != null ? ("CPU", Category.Cpu) : ("Motherboard", Category.Motherboard);
+                result.Conflicts.Add(new(ViolationCode.CoolerSocket, [slot, Category.Cooler],
+                    $"Cooler incompatibility: Cooler does not support {source} socket {socketToCheck}."));
             }
         }
     }
@@ -81,7 +83,8 @@ public class CompatibilityEngine : ICompatibilityEngine
         {
             if (!CompareClean(ramType, moboRamType))
             {
-                result.Violations.Add($"Memory mismatch: RAM is {ramType}, but Motherboard supports {moboRamType}.");
+                result.Conflicts.Add(new(ViolationCode.MemoryType, [Category.Ram, Category.Motherboard],
+                    $"Memory mismatch: RAM is {ramType}, but Motherboard supports {moboRamType}."));
             }
         }
 
@@ -99,7 +102,8 @@ public class CompatibilityEngine : ICompatibilityEngine
                 // Special exception: LGA1700 supports both DDR4 and DDR5 memory controllers
                 if (!(isLga1700 && (cleanRamType == "DDR4" || cleanRamType == "DDR5")))
                 {
-                    result.Violations.Add($"Memory mismatch: CPU supports {cpuMemType}, but selected RAM is {ramType}.");
+                    result.Conflicts.Add(new(ViolationCode.MemoryType, [Category.Ram, Category.Cpu],
+                        $"Memory mismatch: CPU supports {cpuMemType}, but selected RAM is {ramType}."));
                 }
             }
         }
@@ -114,7 +118,8 @@ public class CompatibilityEngine : ICompatibilityEngine
                 !moboForm.Contains("Thin Mini-ITX", StringComparison.OrdinalIgnoreCase) &&
                 !moboForm.Contains("Mini-STX", StringComparison.OrdinalIgnoreCase))
             {
-                result.Violations.Add("Form factor mismatch: SODIMM RAM is not compatible with standard desktop motherboards.");
+                result.Conflicts.Add(new(ViolationCode.MemoryFormat, [Category.Ram, Category.Motherboard],
+                    "Form factor mismatch: SODIMM RAM is not compatible with standard desktop motherboards."));
             }
         }
 
@@ -126,7 +131,9 @@ public class CompatibilityEngine : ICompatibilityEngine
 
             if (modules > 0 && moboSlots > 0 && modules > moboSlots)
             {
-                result.Violations.Add($"Memory slots mismatch: RAM kit has {modules} modules, but Motherboard has only {moboSlots} slots.");
+                result.Conflicts.Add(new(ViolationCode.MemorySlots, [Category.Ram, Category.Motherboard],
+                    $"Memory slots mismatch: RAM kit has {modules} modules, but Motherboard has only {moboSlots} slots.",
+                    modules, moboSlots));
             }
 
             // RAM total capacity vs Motherboard maximum
@@ -135,7 +142,9 @@ public class CompatibilityEngine : ICompatibilityEngine
 
             if (capacity > 0 && moboMaxRam > 0 && capacity > moboMaxRam)
             {
-                result.Violations.Add($"Memory capacity mismatch: RAM is {capacity}GB, but Motherboard supports at most {moboMaxRam}GB.");
+                result.Conflicts.Add(new(ViolationCode.MemoryCapacity, [Category.Ram, Category.Motherboard],
+                    $"Memory capacity mismatch: RAM is {capacity}GB, but Motherboard supports at most {moboMaxRam}GB.",
+                    capacity, moboMaxRam));
             }
         }
     }
@@ -165,7 +174,16 @@ public class CompatibilityEngine : ICompatibilityEngine
         var power = Power(build);
         if (power != null && power.PsuWatts < power.RequiredWatts)
         {
-            result.Violations.Add($"Insufficient power: System requires ~{Math.Ceiling(power.RequiredWatts)}W, but PSU is {power.PsuWatts}W.");
+            Category[] slots = (build.Cpu, build.Gpu) switch
+            {
+                (not null, not null) => [Category.Cpu, Category.Gpu, Category.Psu],
+                (not null, null) => [Category.Cpu, Category.Psu],
+                (null, not null) => [Category.Gpu, Category.Psu],
+                _ => [Category.Psu]
+            };
+            var required = Math.Ceiling(power.RequiredWatts);
+            result.Conflicts.Add(new(ViolationCode.Power, slots,
+                $"Insufficient power: System requires ~{required}W, but PSU is {power.PsuWatts}W.", required, power.PsuWatts));
         }
     }
     
@@ -178,7 +196,8 @@ public class CompatibilityEngine : ICompatibilityEngine
 
         int min = _settings.CoolerMinClassByTdp.Where(t => tdp >= t.Key).DefaultIfEmpty().MaxBy(t => t.Key).Value;
         if (coolerClass < min)
-            result.Violations.Add($"Cooler too weak: CPU TDP {tdp} W needs cooler class {min}+, cooler is class {coolerClass}.");
+            result.Conflicts.Add(new(ViolationCode.CoolerClass, [Category.Cpu, Category.Cooler],
+                $"Cooler too weak: CPU TDP {tdp} W needs cooler class {min}+, cooler is class {coolerClass}.", min, coolerClass));
     }
 
     private void CheckPhysicalClearance(BuildContext build, CompatibilityResult result)
@@ -195,7 +214,9 @@ public class CompatibilityEngine : ICompatibilityEngine
 
             if (gpuLength > caseMaxGpu)
             {
-                result.Violations.Add($"Clearance issue: GPU is {gpuLength}mm long, but Case only supports up to {caseMaxGpu}mm.");
+                result.Conflicts.Add(new(ViolationCode.GpuLength, [Category.Gpu, Category.Case],
+                    $"Clearance issue: GPU is {gpuLength}mm long, but Case only supports up to {caseMaxGpu}mm.",
+                    gpuLength, caseMaxGpu));
             }
         }
 
@@ -207,7 +228,9 @@ public class CompatibilityEngine : ICompatibilityEngine
 
             if (coolerHeight > 0 && caseMaxCooler > 0 && coolerHeight > caseMaxCooler)
             {
-                result.Violations.Add($"Cooler height issue: Cooler is {coolerHeight}mm tall, but Case only supports up to {caseMaxCooler}mm.");
+                result.Conflicts.Add(new(ViolationCode.CoolerHeight, [Category.Cooler, Category.Case],
+                    $"Cooler height issue: Cooler is {coolerHeight}mm tall, but Case only supports up to {caseMaxCooler}mm.",
+                    coolerHeight, caseMaxCooler));
             }
         }
 
@@ -226,7 +249,8 @@ public class CompatibilityEngine : ICompatibilityEngine
                 string cleanMoboForm = FormFactorKey(moboForm);
 
                 if (!supported.Contains(cleanMoboForm))
-                    result.Violations.Add($"Form Factor mismatch: Case does not support {moboForm} motherboards.");
+                    result.Conflicts.Add(new(ViolationCode.BoardSize, [Category.Motherboard, Category.Case],
+                        $"Form Factor mismatch: Case does not support {moboForm} motherboards."));
             }
         }
     }

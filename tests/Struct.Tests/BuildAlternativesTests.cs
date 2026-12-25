@@ -85,7 +85,34 @@ public class BuildAlternativesTests
         var doesNotFit = Row(gpu, tooLong);
         Assert.False(doesNotFit.IsCompatible);
         Assert.StartsWith("Clearance issue", Assert.Single(doesNotFit.Violations));
+        AssertConflict(doesNotFit, ViolationCode.GpuLength, ["Gpu", "Case"], 400, 360);
+        Assert.Empty(fits.Conflicts);
         Assert.Equal(7650m, doesNotFit.NewTotalPrice);
+    }
+
+    private static void AssertConflict(PartAlternative row, ViolationCode code, string[] slots, double? needs, double? has)
+    {
+        var conflict = Assert.Single(row.Conflicts);
+        Assert.Equal(code, conflict.Code);
+        Assert.Equal(slots, conflict.Slots);
+        Assert.Equal((needs, has), (conflict.Needs, conflict.Has));
+    }
+
+    [Fact]
+    public async Task ARow_HasTheWattsOfTheBuildWithThatPart_AndNoneWithoutAPsu()
+    {
+        var build = CatalogFactory.FullCoherentCatalog(); // 120 W CPU, 200 W card, 750 W PSU
+        Component hungry = ComponentBuilder.New(Category.Gpu, "hungry card").Price(5000).Spec("TDP", "451").Spec("Length", "240");
+
+        var slots = await Ask([.. build, hungry], build);
+
+        Assert.Equal(808, Row(slots["Gpu"], hungry).RequiredWatts); // (120 + 451 + 50) * 1.3, rounded up
+        Assert.Equal(481, Row(slots["Psu"], Named(build, "Corsair RM750e")).RequiredWatts);
+
+        var noPsu = await Ask([.. build, hungry], build.Where(p => p.Category != Category.Psu).ToList());
+
+        Assert.Null(Row(noPsu["Gpu"], hungry).RequiredWatts);
+        Assert.Equal(481, Row(noPsu["Psu"], Named(build, "Corsair RM750e")).RequiredWatts);
     }
 
     [Fact]
@@ -217,6 +244,7 @@ public class BuildAlternativesTests
         var row = Row(slots["Cpu"], without);
         Assert.False(row.IsCompatible);
         Assert.Equal("No picture: this CPU has no graphics of its own, and the build has no graphics card.", Assert.Single(row.Violations));
+        AssertConflict(row, ViolationCode.NoGraphics, ["Cpu", "Gpu"], null, null);
         Assert.Equal(Ids(withGraphics), slots["Cpu"].NearestIds);
         Assert.NotEmpty(slots["Gpu"].Parts);
         Assert.Empty(slots["Gpu"].NearestIds);

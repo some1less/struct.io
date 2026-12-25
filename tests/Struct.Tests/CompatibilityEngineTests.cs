@@ -13,6 +13,65 @@ public class CompatibilityEngineTests
 {
     private readonly CompatibilityEngine _engine = new(TestConfig.Compatibility, TestConfig.Scoring);
 
+    // ---- Conflicts ------------------------------------------------------
+
+    private static Component Part(Category category, params (string Key, string Value)[] specs) => new()
+    {
+        Name = category == Category.Ram && specs.Length == 0 ? "sodimm kit" : $"{category}", Brand = "", Category = category,
+        TechnicalSpecs = specs.ToDictionary(s => s.Key, s => s.Value)
+    };
+
+    /// <summary>The last part of each case is the candidate.</summary>
+    public static TheoryData<ViolationCode, Component[], Category[], double?, double?> Conflicts => new()
+    {
+        { ViolationCode.Socket, [Part(Category.Cpu, ("Socket", "AM5")), Part(Category.Motherboard, ("Socket", "AM4"))],
+            [Category.Cpu, Category.Motherboard], null, null },
+        { ViolationCode.CoolerSocket, [Part(Category.Cpu, ("Socket", "AM5")), Part(Category.Cooler, ("CpuSockets", "LGA1700"))],
+            [Category.Cpu, Category.Cooler], null, null },
+        { ViolationCode.CoolerSocket, [Part(Category.Motherboard, ("Socket", "AM5")), Part(Category.Cooler, ("CpuSockets", "LGA1700"))],
+            [Category.Motherboard, Category.Cooler], null, null },
+        { ViolationCode.MemoryType, [Part(Category.Motherboard, ("RamType", "DDR4")), Part(Category.Ram, ("Type", "DDR5"))],
+            [Category.Ram, Category.Motherboard], null, null },
+        { ViolationCode.MemoryType, [Part(Category.Cpu, ("MemoryType", "DDR4")), Part(Category.Ram, ("Type", "DDR5"))],
+            [Category.Ram, Category.Cpu], null, null },
+        { ViolationCode.MemoryFormat, [Part(Category.Motherboard, ("FormFactor", "ATX")), Part(Category.Ram)],
+            [Category.Ram, Category.Motherboard], null, null },
+        { ViolationCode.MemorySlots, [Part(Category.Motherboard, ("RamSlots", "2")), Part(Category.Ram, ("Modules", "4"))],
+            [Category.Ram, Category.Motherboard], 4, 2 },
+        { ViolationCode.MemoryCapacity, [Part(Category.Motherboard, ("MaxRam", "32")), Part(Category.Ram, ("Capacity", "128"))],
+            [Category.Ram, Category.Motherboard], 128, 32 },
+        { ViolationCode.Power, [Part(Category.Cpu, ("TDP", "253")), Part(Category.Gpu, ("TDP", "450")), Part(Category.Psu, ("Wattage", "450"))],
+            [Category.Cpu, Category.Gpu, Category.Psu], 979, 450 },
+        { ViolationCode.Power, [Part(Category.Cpu, ("TDP", "253")), Part(Category.Psu, ("Wattage", "300"))],
+            [Category.Cpu, Category.Psu], 394, 300 },
+        { ViolationCode.CoolerClass, [Part(Category.Cpu, ("TDP", "250")), Part(Category.Cooler, ("WaterCooled", "False"), ("Height", "136"))],
+            [Category.Cpu, Category.Cooler], 4, 2 },
+        { ViolationCode.GpuLength, [Part(Category.Gpu, ("Length", "350")), Part(Category.Case, ("MaxGpuLength", "300"))],
+            [Category.Gpu, Category.Case], 350, 300 },
+        { ViolationCode.CoolerHeight, [Part(Category.Cooler, ("Height", "165")), Part(Category.Case, ("MaxCoolerHeight", "77"))],
+            [Category.Cooler, Category.Case], 165, 77 },
+        { ViolationCode.BoardSize, [Part(Category.Motherboard, ("FormFactor", "ATX")), Part(Category.Case, ("SupportedMotherboards", "Mini-ITX"))],
+            [Category.Motherboard, Category.Case], null, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(Conflicts))]
+    public void AViolation_CarriesItsCode_ThePartsThatDoNotGoTogether_AndTheNumbers(
+        ViolationCode code, Component[] parts, Category[] slots, double? needs, double? has)
+    {
+        var build = new BuildContext();
+        foreach (var part in parts[..^1]) build.Assign(part);
+
+        var result = _engine.CheckCompatibility(build, parts[^1]);
+
+        var conflict = Assert.Single(result.Conflicts);
+        Assert.Equal(code, conflict.Code);
+        Assert.Equal(slots, conflict.Slots);
+        Assert.Equal(needs, conflict.Needs);
+        Assert.Equal(has, conflict.Has);
+        Assert.Equal([conflict.Text], result.Violations);
+    }
+
     // ---- Cooling --------------------------------------------------------
 
     private static Component CpuWithTdp(string? tdp) =>
