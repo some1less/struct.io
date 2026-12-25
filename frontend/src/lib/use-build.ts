@@ -2,20 +2,32 @@ import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
 import { fits } from './games'
 import { pinsTotal } from './pins'
-import type { AppConfig, ComponentDto, GameOption, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type {
+  AppConfig,
+  ComponentDto,
+  GameOption,
+  Purpose,
+  RecommendationRequest,
+  RecommendationResult,
+  TaskOption,
+} from './types'
 
 export interface BuildInput {
   budget: number
-  purpose: Exclude<Purpose, 'Office'>
+  purpose: Purpose
   pins: ComponentDto[]
   games: GameOption[]
+  tasks: TaskOption[]
 }
 
-export const toRequest = ({ budget, purpose, pins, games }: BuildInput): RecommendationRequest => ({
+const within = (picked: GameOption[], budget: number) => picked.filter((p) => fits(p, budget)).map((p) => p.id)
+
+export const toRequest = ({ budget, purpose, pins, games, tasks }: BuildInput): RecommendationRequest => ({
   budget,
   purpose,
   pinnedComponentIds: pins.map((c) => c.id),
-  games: purpose === 'Gaming' ? games.filter((g) => fits(g, budget)).map((g) => g.id) : [],
+  games: purpose === 'Gaming' ? within(games, budget) : [],
+  tasks: purpose === 'Work' ? within(tasks, budget) : [],
 })
 
 export interface BuildFailure {

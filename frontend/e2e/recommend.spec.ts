@@ -208,7 +208,7 @@ test('server failure: "Try again" works and keeps the budget and the parts', asy
   await page.unroute(RECOMMEND)
   const { sent } = await send(page, 'Try again')
 
-  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [] })
+  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [], tasks: [] })
   await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
   await expect(budgetField(page)).toHaveValue('12 000')
   await page.getByRole('button', { name: /^My parts/ }).click()
@@ -286,7 +286,7 @@ test('partial build: the empty slot says why in plain words', async ({ page }) =
     (r) => {
       r.actualTotalPrice -= gpuOf(r).price
       r.slots = r.slots.filter((s) => s.category !== 'Gpu')
-      r.failedSlots = [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.' }]
+      r.failedSlots = [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.', blockedByIds: [] }]
       r.isSuccess = false
     },
     422,

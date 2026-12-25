@@ -30,6 +30,8 @@ export function result(slots: SlotRecommendation[], extra: Partial<Recommendatio
     failedSlots: [],
     games: [],
     unmetGames: [],
+    tasks: [],
+    unmetTasks: [],
     power: null,
     ...extra,
   }

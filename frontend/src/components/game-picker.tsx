@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { formatPln } from '@/lib/format'
-import { byBudget, closedRows, fits, toggleGame } from '@/lib/games'
+import { byBudget, closedRows, fits, togglePick } from '@/lib/games'
 import type { GameOption } from '@/lib/types'
 import { useDismiss } from '@/lib/use-dismiss'
 
@@ -57,7 +57,7 @@ export function GamePicker({
         title={game.name}
         aria-pressed={!tooDear && pickedIds.has(game.id)}
         disabled={tooDear}
-        onClick={() => onPicked(toggleGame(picked, game))}
+        onClick={() => onPicked(togglePick(picked, game))}
       >
         <span className="truncate">{game.name}</span>
         {tooDear && (

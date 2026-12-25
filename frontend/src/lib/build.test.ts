@@ -17,7 +17,7 @@ describe('buildRows', () => {
   it('keeps a failed slot of a partial build, with the API reason in plain words', () => {
     const partial = result([slot('Cpu')], {
       isSuccess: false,
-      failedSlots: [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.' }],
+      failedSlots: [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.', blockedByIds: [] }],
     })
     const rows = buildRows(partial)
     expect(rows).toHaveLength(8)
