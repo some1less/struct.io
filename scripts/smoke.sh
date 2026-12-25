@@ -55,6 +55,15 @@ check "alternatives of the recommended build" 200 -X POST "$BASE/api/algorithms/
 check "alternatives of an unknown part" 400 -X POST "$BASE/api/algorithms/alternatives" \
   -H 'Content-Type: application/json' -d '{"componentIds":[999999],"purpose":"Gaming"}'
 
+# The dearest card at the lowest budget: the answer says which budget buys a whole build around it.
+card=$(curl -fs -X POST "$BASE/api/algorithms/alternatives" -H 'Content-Type: application/json' \
+  -d "{\"componentIds\":$ids}" | jq '.[] | select(.category == "Gpu") | .parts[-1].componentId')
+low=$(curl -fs "$BASE/api/config" | jq '.minBudget')
+need=$(curl -s -X POST "$BASE/api/algorithms/recommend" -H 'Content-Type: application/json' \
+  -d "{\"budget\":$low,\"pinnedComponentIds\":[$card]}" | jq '.minBudget')
+check "recommend the dearest card at its minBudget ($need)" 200 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d "{\"budget\":$need,\"pinnedComponentIds\":[$card]}"
+
 if curl -fs "$BASE/api/config" | grep -q '"minBudget"'; then echo "ok    config has minBudget"; else echo "FAIL  config has no minBudget"; fail=1; fi
 
 exit $fail
