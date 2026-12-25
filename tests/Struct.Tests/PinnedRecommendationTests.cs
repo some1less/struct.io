@@ -126,6 +126,29 @@ public class PinnedRecommendationTests
         Assert.Contains("socket", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Without the CPU the power check assumes 65 W: GPU + 400 W PSU alone is too much, with the 35 W CPU it fits.
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(300, false)]
+    public async Task PinsAreCheckedAsOneSet_InAnyOrder(int psuWatts, bool fits)
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "35 W CPU").Price(500)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "35"));
+        catalog.Add(ComponentBuilder.New(Category.Psu, "Small PSU").Price(200).Spec("Wattage", $"{psuWatts}"));
+        const int cpu = 9, psu = 10;
+        int[][] orders = [[cpu, Gpu, psu], [cpu, psu, Gpu], [Gpu, cpu, psu], [Gpu, psu, cpu], [psu, cpu, Gpu], [psu, Gpu, cpu]];
+
+        foreach (var order in orders)
+        {
+            if (fits)
+                Assert.Equal(3, (await Recommend(catalog, 12000, order)).Slots.Count(s => s.IsPinned));
+            else
+                Assert.Contains("Insufficient power",
+                    (await Assert.ThrowsAsync<InvalidPinnedPartsException>(() => Recommend(catalog, 12000, order))).Message);
+        }
+    }
+
     [Fact]
     public async Task PinsThatLeaveTooLittleForTheRest_GiveAPartialBuildWithThePin()
     {

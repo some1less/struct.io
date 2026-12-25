@@ -113,7 +113,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         (int Filled, int Free, double Gain) bestRank = default, keptRank = default;
         Component[]? best = null, kept = null;
         // A move must pass both tests. This cheap one is for speed and is not a lower bound of Reserve: it also prices a slot
-        // with no compatible part, which Reserve counts as 0.
+        // that had no compatible part and keeps none, which Reserve counts as 0.
         var cheapest = keepReserve
             ? problem.Profile.Sequence.ToDictionary(c => c, c => problem.Candidates[c].Select(p => p.Price).DefaultIfEmpty(0).Min())
             : null;
@@ -143,7 +143,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
             if (!_compatibilityEngine.Fits(trial, move.FirstOrDefault(p => p.Category == Category.Psu) ?? move[^1], psuFloor)) continue;
 
             if (better) (bestRank, best) = (rank, move);
-            if (keep && total + extra + _greedy.Reserve(problem, trial) <= problem.Budget) (keptRank, kept) = (rank, move);
+            if (keep && total + extra + _greedy.Reserve(problem, build, trial) <= problem.Budget) (keptRank, kept) = (rank, move);
         }
 
         return kept ?? best;
