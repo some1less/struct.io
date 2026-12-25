@@ -165,7 +165,7 @@ public class PinnedRecommendationTests
 public class PinnedRecommendationControllerTests
 {
     private static AlgorithmsController Controller() => new(
-        Engines.Recommendation(CatalogFactory.FullCoherentCatalog()), null!, null!, TestConfig.Recommendation, new GameBudgets(), new TaskBudgets());
+        Engines.Recommendation(CatalogFactory.FullCoherentCatalog()), null!, null!, TestConfig.Recommendation, new GameBudgets(), new TaskBudgets(), null!);
 
     [Fact]
     public async Task InvalidPins_Answer400WithTheMessage()

@@ -84,6 +84,7 @@ builder.Services.AddScoped(sp => new MultiStartSolver(
 // The live API runs greedy + local search from every platform; the evaluation harness resolves each solver by its type.
 builder.Services.AddScoped<IBuildSolver>(sp => sp.GetRequiredService<MultiStartSolver>());
 builder.Services.AddScoped<RecommendationEngine>();
+builder.Services.AddScoped<BuildAlternatives>();
 builder.Services.AddScoped<IRecommendationEngine>(sp => ActivatorUtilities.CreateInstance<TaskRecommendationEngine>(sp,
     ActivatorUtilities.CreateInstance<GameRecommendationEngine>(sp, sp.GetRequiredService<RecommendationEngine>())));
 builder.Services.AddSingleton(sp => Bind<TaskSettings>("Engine:Tasks").Validated(sp.GetRequiredService<RecommendationSettings>()));

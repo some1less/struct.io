@@ -334,7 +334,7 @@ public class GameSteeringTests
     {
         var repository = new StubComponentRepository(CatalogFactory.FullCoherentCatalog());
         var (budgets, _) = await Budgets(repository, Games(Benchmarks, "g,G,1,,,,,,"));
-        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, budgets, new TaskBudgets());
+        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, budgets, new TaskBudgets(), null!);
 
         var response = await controller.Recommend(new RecommendationRequest { Budget = budget, Purpose = purpose, Games = [id] });
 
