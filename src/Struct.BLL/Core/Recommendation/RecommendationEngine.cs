@@ -46,6 +46,9 @@ public class RecommendationEngine : IRecommendationEngine
         var pinned = await LoadPinnedAsync(request);
         var solution = _solver.Solve(new BuildProblem(candidates, profile, purpose, request.Budget) { Pinned = pinned });
 
+        foreach (var failed in solution.FailedSlots)
+            BlamePins(failed, candidates[Enum.Parse<Category>(failed.Category)], pinned);
+
         var result = new RecommendationResult
         {
             Purpose = purpose,
@@ -106,6 +109,23 @@ public class RecommendationEngine : IRecommendationEngine
             throw new InvalidPinnedPartsException(
                 $"Pinned parts cost {Money.Zl(total)}, {Money.Zl(total - request.Budget)} more than the {Money.Zl(request.Budget)} budget.");
         return pinned;
+    }
+
+    // A solver only says the budget was too small; when the pins rule out every part of the slot, no budget helps.
+    private void BlamePins(FailedSlot failed, IReadOnlyList<Component> candidates, List<Component> pinned)
+    {
+        bool Blocks(IEnumerable<Component> parts)
+        {
+            var build = new BuildContext();
+            foreach (var part in parts) build.Assign(part);
+            return !candidates.Any(c => _compatibility.CheckCompatibility(build, c).IsCompatible);
+        }
+
+        if (Blocks([]) || !Blocks(pinned)) return;
+        var causes = pinned.Where(p => Blocks([p])).ToList();
+        if (causes.Count == 0) causes = pinned;
+        failed.BlockedByIds = causes.Select(p => p.Id).ToArray();
+        failed.Reason = $"No {failed.Category} we can recommend fits {string.Join(" and ", causes.Select(p => p.Name))}.";
     }
 
     // Swaps only this slot in the final build. Only parts scored the same way as the chosen one are compared;

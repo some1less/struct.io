@@ -8,4 +8,6 @@ public class FailedSlot
 {
     public string Category { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
+    /// <summary>The pinned parts no part of the category fits; empty when they are not the cause.</summary>
+    public int[] BlockedByIds { get; set; } = [];
 }
