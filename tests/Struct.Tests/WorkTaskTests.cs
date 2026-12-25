@@ -111,7 +111,8 @@ public class WorkTaskTests
         Assert.DoesNotContain(Category.Gpu, Compose(["programming"], Cpu("AMD Ryzen 5 7600")).Profile.Sequence);
     }
 
-    // So that the minimum budget of a set of tasks is the highest one in it.
+    // So that the minimum budget of a set of Work tasks is the highest one in it.
+    // Office also wants two RAM modules, so it can cost more than Programming.
     [Fact]
     public void ShippedMinimums_Nest()
     {

@@ -10,7 +10,7 @@ public record WorkTask
     public string Name { get; init; } = "";
     public Purpose ScoredAs { get; init; }
 
-    /// <summary>The GPU's share of the Work profile's CPU + GPU weight; 0 for Office, which keeps its profile's own.</summary>
+    /// <summary>The GPU's weight; the CPU gets the rest of Work's CPU + GPU. 0 for Office, which keeps its profile's own.</summary>
     public double GpuWeight { get; init; }
 
     public bool NeedsGpu { get; init; }

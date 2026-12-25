@@ -28,6 +28,8 @@ public static class TaskProfile
 
         var floors = picked.Aggregate(profile.Floors, (raised, task) => task.Raise(raised));
 
+        // shortcut: a pinned board whose CPUs all lack graphics gets no card slot, so the build stays incomplete;
+        // keep the slot for it once the catalog has such boards (sTR5, sWRX8).
         var needsCard = picked.Any(t => t.NeedsGpu)
                         || pinned.Any(p => p.Category == Category.Gpu || (p.Category == Category.Cpu && !CpuGraphics.Has(p)));
         if (!needsCard)
