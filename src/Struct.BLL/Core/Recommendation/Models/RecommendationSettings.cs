@@ -35,4 +35,8 @@ public record PartFloorSettings
     public double MinRamModules { get; init; }
 
     public PsuEfficiency? MinPsuEfficiency { get; init; }
+
+    public double MinCpuCores { get; init; }
+    public double MinGpuVramGb { get; init; }
+    public bool RequireCpuGraphics { get; init; }
 }
