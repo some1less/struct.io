@@ -55,6 +55,19 @@ describe('stripFor', () => {
     expect(partial.warned).toEqual(['Not complete: 7 of 8 parts'])
   })
 
+  it('warns about unmet tasks, but a partial build says only that it is incomplete', () => {
+    const work = { purpose: 'Work', tasks: ['a', 'b'], unmetTasks: ['a'] }
+    expect(strip(result(full(), work))).toEqual({
+      tone: 'warn',
+      texts: ['Work build', 'Complete: all 8 parts fit', 'Below the minimum of 1 task'],
+      warned: ['Below the minimum of 1 task'],
+    })
+    expect(strip(result(full(), { ...work, unmetTasks: ['a', 'b'] })).warned).toEqual(['Below the minimum of 2 tasks'])
+
+    const slots = full().filter((x) => x.category !== 'Case')
+    expect(strip(result(slots, work)).warned).toEqual(['Not complete: 7 of 8 parts'])
+  })
+
   it.each([
     [{ Cpu: 0.4 }, 'Stronger graphics card'],
     [{ Gpu: 0.4 }, 'Stronger processor'],

@@ -4,16 +4,13 @@ import { specList, specOf, type BuildRow, type FilledRow, type SlotCategory } fr
 import { categoryLabel, topPart } from './format'
 import type { RecommendationResult, SlotRecommendation } from './types'
 
-function bestTip(slot: SlotRecommendation, purpose: string): string | null {
+function bestTip(slot: SlotRecommendation, { purpose, tasks }: RecommendationResult): string | null {
   const top = topPart(slot)
   if (slot.isPinned || top?.scoreSource !== 'Benchmark' || slot.overallRank !== 1 || slot.overallCount <= 1) return null
   const n = slot.overallCount
-  const what =
-    slot.category === 'Gpu'
-      ? `score of ${n} graphics cards`
-      : purpose === 'Work'
-        ? `multi-thread score of ${n} processors`
-        : `single-thread score (weighted by core count) of ${n} processors`
+  // Tasks rank by different scores, and the answer says "Work" for all of them.
+  const score = tasks.length ? 'score' : purpose === 'Work' ? 'multi-thread score' : 'single-thread score (weighted by core count)'
+  const what = slot.category === 'Gpu' ? `score of ${n} graphics cards` : `${score} of ${n} processors`
   return `Highest PassMark ${what} that fit this build.`
 }
 
@@ -38,7 +35,7 @@ export function explainPart(row: FilledRow, rows: BuildRow[], result: Recommenda
     case 'Cpu':
     case 'Gpu': {
       if (category === 'Cpu' && reading?.perfect) return 'A good match for the card. Neither holds the other back.'
-      const best = bestTip(slot, result.purpose)
+      const best = bestTip(slot, result)
       if (best) return best
       const better = slot.overallRank - 1
       if (top.scoreSource === 'Benchmark' && better > 0 && better <= slot.overallCount / 4)

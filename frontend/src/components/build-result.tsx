@@ -30,7 +30,10 @@ export function BuildResult({
   const partial = missing.length > 0
   // A build without a card has no card row to show.
   const shown = rows.some((row) => row.category === selected) ? selected : 'Cpu'
-  const unmet = result.unmetGames.map((id) => config.games.find((g) => g.id === id)?.name ?? id)
+  // Games go with Gaming and tasks with Work, so one of the two lists is empty.
+  const byTasks = result.unmetTasks.length > 0
+  const picks = byTasks ? config.tasks : config.games
+  const unmet = (byTasks ? result.unmetTasks : result.unmetGames).map((id) => picks.find((p) => p.id === id)?.name ?? id)
 
   return (
     <ResultCard style={purposeStyle(purpose)}>
@@ -48,7 +51,7 @@ export function BuildResult({
           {partial
             ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)}.`
             : unmet.length
-              ? `Complete ${result.purpose.toLowerCase()} build, but below the minimum of ${unmet.length > 2 ? `${unmet.length} of your games` : listWords(unmet)}.`
+              ? `Complete ${result.purpose.toLowerCase()} build, but below the minimum of ${unmet.length > 2 ? `${unmet.length} of your ${byTasks ? 'tasks' : 'games'}` : listWords(unmet)}.`
               : `Complete ${result.purpose.toLowerCase()} build. All ${rows.length === SLOT_ORDER.length ? 'eight' : 'seven'} parts fit together.`}
         </p>
       </div>

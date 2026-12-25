@@ -52,6 +52,12 @@ describe('explainPart', () => {
     )
   })
 
+  it('names no thread score with tasks picked, because the tasks differ in it', () => {
+    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })], { purpose: 'Work', tasks: ['office'] })).toBe(
+      'Highest PassMark score of 12 processors that fit this build.',
+    )
+  })
+
   it('does not call a part the best when it is the only one or the score is a guess', () => {
     expect(explain('Gpu', [partSlot('Gpu')])).toBeNull()
     expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12, source: 'Heuristic' })])).toBeNull()
