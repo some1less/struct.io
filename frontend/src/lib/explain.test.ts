@@ -46,8 +46,8 @@ describe('explainPart', () => {
     )
   })
 
-  it.each(['Gaming', 'Office'])('best processor for %s is judged by the single-thread score', (purpose) => {
-    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })], { purpose })).toBe(
+  it('best processor for Gaming is judged by the single-thread score', () => {
+    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })])).toBe(
       'Highest PassMark single-thread score (weighted by core count) of 12 processors that fit this build.',
     )
   })

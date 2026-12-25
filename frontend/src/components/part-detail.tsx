@@ -34,7 +34,10 @@ export function PartDetail({
     </div>
   )
 
-  if (!('top' in row))
+  if (!('top' in row)) {
+    const { label, Icon, onClick } = row.blocked
+      ? { label: 'Open My parts', Icon: Cpu, onClick: onOpenParts }
+      : { label: 'Change the budget', Icon: SlidersHorizontal, onClick: onChangeBudget }
     return (
       <div className="flex min-w-0 flex-col gap-4 p-6">
         {panel}
@@ -43,13 +46,14 @@ export function PartDetail({
           <p className="text-muted">{row.missing}</p>
         </div>
         <div>
-          <button type="button" onClick={row.blocked ? onOpenParts : onChangeBudget} className={BUTTON}>
-            {row.blocked ? <Cpu size={16} aria-hidden /> : <SlidersHorizontal size={16} aria-hidden />}
-            {row.blocked ? 'Open My parts' : 'Change the budget'}
+          <button type="button" onClick={onClick} className={BUTTON}>
+            <Icon size={16} aria-hidden />
+            {label}
           </button>
         </div>
       </div>
     )
+  }
 
   const { component } = row.top
   const why = explainPart(row, rows, result, reading)

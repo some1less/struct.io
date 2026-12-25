@@ -23,7 +23,7 @@ function socketReason(result: RecommendationResult, causes: number[]): string | 
   const slot = result.slots.find((s) => s.category === 'Cpu')
   const cpu = slot && topPart(slot)?.component
   const socket = cpu?.technicalSpecs.Socket
-  return socket && socket !== '0' && causes.length === 1 && causes[0] === cpu.id
+  return socket && causes.length === 1 && causes[0] === cpu.id
     ? `No motherboard in the catalog has the ${socket} socket. Your processor needs it.`
     : null
 }
@@ -36,8 +36,8 @@ export function buildRows(result: RecommendationResult): BuildRow[] {
     const failed = result.failedSlots.find((f) => slotOf(f.category) === category)
     // The API names the card nowhere when the build needs none.
     if (category === 'Gpu' && !slot && !failed) return []
-    // The API names the slot by its enum value.
     const causes = failed?.blockedByIds ?? []
+    // The API names the slot by its enum value.
     const missing =
       (category === 'Motherboard' && socketReason(result, causes)) ||
       failed?.reason.replace(new RegExp(`\\b${failed.category}\\b`), categoryLabel(failed.category).toLowerCase())

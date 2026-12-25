@@ -46,7 +46,7 @@ describe('buildRows', () => {
 describe('a slot the user’s parts rule out', () => {
   // The test processor has the id 1.
   const missing = (category: string, blockedByIds: number[], cpuSpecs: Record<string, string> = { Socket: 'sTR5' }) => {
-    const failedSlots = [{ category, reason: `No ${category} in the catalog fits Test Cpu.`, blockedByIds }]
+    const failedSlots = [{ category, reason: `No ${category} we can recommend fits Test Cpu.`, blockedByIds }]
     const rows = buildRows(result([slot('Cpu', cpuSpecs, { isPinned: true })], { failedSlots }))
     return rows.find((r) => r.category === category)
   }
@@ -60,10 +60,10 @@ describe('a slot the user’s parts rule out', () => {
   })
 
   it.each([
-    ['another category', 'Cooler', [1], undefined, 'No cooler in the catalog fits Test Cpu.'],
-    ['two causes', 'Motherboard', [1, 2], undefined, 'No motherboard in the catalog fits Test Cpu.'],
-    ['another part as the cause', 'Motherboard', [2], undefined, 'No motherboard in the catalog fits Test Cpu.'],
-    ['no socket in the spec', 'Motherboard', [1], {}, 'No motherboard in the catalog fits Test Cpu.'],
+    ['another category', 'Cooler', [1], undefined, 'No cooler we can recommend fits Test Cpu.'],
+    ['two causes', 'Motherboard', [1, 2], undefined, 'No motherboard we can recommend fits Test Cpu.'],
+    ['another part as the cause', 'Motherboard', [2], undefined, 'No motherboard we can recommend fits Test Cpu.'],
+    ['no socket in the spec', 'Motherboard', [1], {}, 'No motherboard we can recommend fits Test Cpu.'],
   ])('keeps the engine’s reason for %s', (_, category, ids, specs, text) => {
     expect(missing(category, ids, specs)).toEqual({ category, missing: text, blocked: true })
   })
