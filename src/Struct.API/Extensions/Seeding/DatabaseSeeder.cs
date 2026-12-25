@@ -14,7 +14,6 @@ public class DatabaseSeeder
     private readonly AppDbContext _context;
     private readonly IEnumerable<IComponentParser> _parsers;
     private readonly ILogger<DatabaseSeeder> _logger;
-    private const int BatchSize = 1000;
 
     // Catalog categories whose parser has a different TargetFolderName (lookups ignore case).
     private static readonly Dictionary<string, string> ParserAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -40,13 +39,9 @@ public class DatabaseSeeder
 
         var uniqueComponents = PrepareCatalog(await ReadCatalogAsync(baseDirectoryPath), benchmarks);
 
-        /* save in batches to prevent database lockups */
-        for (int i = 0; i < uniqueComponents.Count; i += BatchSize)
-        {
-            var batch = uniqueComponents.Skip(i).Take(BatchSize).ToList();
-            await _context.Components.AddRangeAsync(batch);
-            await _context.SaveChangesAsync();
-        }
+        // One save is one transaction: a partial catalog would never be seeded again.
+        _context.Components.AddRange(uniqueComponents);
+        await _context.SaveChangesAsync();
 
         _logger.LogInformation("Seeded {Count} components.", uniqueComponents.Count);
     }
