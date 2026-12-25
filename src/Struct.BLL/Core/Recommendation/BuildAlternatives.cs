@@ -69,7 +69,7 @@ public class BuildAlternatives
     private PartAlternative Row(Component part, BuildContext build, PurposeProfile profile, Purpose purpose, decimal total)
     {
         var violations = _compatibility.CheckCompatibility(build, part).Violations;
-        // The profile asks for CPU graphics when the tasks need no card and the build has none.
+        // The profile asks for CPU graphics when the tasks need no card, the build has none and its own CPU has graphics.
         if (profile.Floors.RequireCpuGraphics && part.Category == Category.Cpu && !CpuGraphics.Has(part))
             violations.Add(NoPicture);
 
