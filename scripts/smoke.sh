@@ -15,13 +15,15 @@ check() { # name, expected status, curl args...
 
 check "GET /api/config" 200 "$BASE/api/config"
 for b in 5000 12000; do
-  for p in Gaming Work Office; do
+  for p in Gaming Work; do
     check "recommend $p $b" 200 -X POST "$BASE/api/algorithms/recommend" \
       -H 'Content-Type: application/json' -d "{\"budget\":$b,\"purpose\":\"$p\"}"
   done
 done
 check "unknown purpose" 400 -X POST "$BASE/api/algorithms/recommend" \
   -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"banana"}'
+check "Office is not a purpose" 400 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Office"}'
 check "budget below minimum" 400 -X POST "$BASE/api/algorithms/recommend" \
   -H 'Content-Type: application/json' -d '{"budget":1000,"purpose":"Gaming"}'
 
@@ -31,6 +33,15 @@ check "unknown game" 400 -X POST "$BASE/api/algorithms/recommend" \
   -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Gaming","games":["no-such-game"]}'
 check "game with Work" 400 -X POST "$BASE/api/algorithms/recommend" \
   -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Work","games":["counter-strike-2"]}'
+
+check "recommend with a task" 200 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Work","tasks":["3d"]}'
+check "recommend without a card" 200 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":5000,"purpose":"Work","tasks":["office"]}'
+check "unknown task" 400 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Work","tasks":["no-such-task"]}'
+check "task with Gaming" 400 -X POST "$BASE/api/algorithms/recommend" \
+  -H 'Content-Type: application/json' -d '{"budget":12000,"purpose":"Gaming","tasks":["office"]}'
 
 check "validate empty build" 400 -X POST "$BASE/api/algorithms/validate-build" \
   -H 'Content-Type: application/json' -d '[]'
