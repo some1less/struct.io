@@ -1,6 +1,6 @@
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
-using Struct.BLL.Core.Recommendation.Tasks;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 using Struct.Tests.TestSupport;
 

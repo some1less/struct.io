@@ -1,5 +1,4 @@
 using Struct.BLL.Core.Recommendation.Models;
-using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;

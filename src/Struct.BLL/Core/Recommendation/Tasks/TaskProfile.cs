@@ -1,4 +1,5 @@
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
 namespace Struct.BLL.Core.Recommendation.Tasks;

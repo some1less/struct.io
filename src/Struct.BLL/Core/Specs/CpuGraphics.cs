@@ -1,8 +1,7 @@
 using System.Text.RegularExpressions;
-using Struct.BLL.Core.Specs;
 using Struct.DAL.Models;
 
-namespace Struct.BLL.Core.Recommendation.Tasks;
+namespace Struct.BLL.Core.Specs;
 
 /// <summary>The catalog has no graphics spec, so it is read from the vendor's naming, by socket.</summary>
 public static class CpuGraphics
