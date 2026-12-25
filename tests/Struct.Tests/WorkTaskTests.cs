@@ -7,7 +7,6 @@ using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Recommendation.Tasks;
-using Struct.BLL.Core.Scoring;
 using Struct.DAL.Models;
 using Struct.Tests.TestSupport;
 
@@ -16,7 +15,6 @@ namespace Struct.Tests;
 public class WorkTaskTests
 {
     private static readonly TestBenchmarks Benchmarks = new();
-    private static readonly PerformanceScorer Scorer = new(Benchmarks, TestConfig.Scoring);
     private static readonly CompatibilityEngine Compatibility = new(TestConfig.Compatibility, TestConfig.Scoring);
     private static PurposeProfile Work => TestConfig.Recommendation.Profiles[Purpose.Work];
 
@@ -141,9 +139,11 @@ public class WorkTaskTests
             Assert.Throws<InvalidOperationException>(() => bad.Validated(TestConfig.Recommendation));
     }
 
-    private static TaskRecommendationEngine Engine(List<Component> catalog) =>
-        new(Engines.Recommendation(catalog), new StubComponentRepository(catalog), Compatibility, Engines.MultiStart(), Scorer, Benchmarks,
-            TestConfig.Recommendation, TestConfig.Tasks);
+    private static TaskRecommendationEngine Engine(List<Component> catalog)
+    {
+        var engine = Engines.Recommendation(catalog);
+        return new(engine, engine, new StubComponentRepository(catalog), TestConfig.Recommendation, TestConfig.Tasks);
+    }
 
     private static RecommendationRequest Request(decimal budget, params string[] tasks) =>
         new() { Budget = budget, Purpose = Purpose.Work, Tasks = tasks };
