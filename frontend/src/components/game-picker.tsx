@@ -1,5 +1,6 @@
 import { useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import { PickRow } from '@/components/pick-row'
 import { formatPln } from '@/lib/format'
 import { byBudget, closedRows, fits, togglePick } from '@/lib/games'
 import type { GameOption } from '@/lib/types'
@@ -47,28 +48,16 @@ export function GamePicker({
   const count = picked.filter((g) => fits(g, budget)).length
   const { near, far } = byBudget(all, budget)
 
-  const row = (game: GameOption, from = '') => {
-    const tooDear = !fits(game, budget)
-    return (
-      <button
-        key={game.id}
-        type="button"
-        className="game-row"
-        title={game.name}
-        aria-pressed={!tooDear && pickedIds.has(game.id)}
-        disabled={tooDear}
-        onClick={() => onPicked(togglePick(picked, game))}
-      >
-        <span className="truncate">{game.name}</span>
-        {tooDear && (
-          <small className="ml-auto text-xs tabular-nums">
-            {from}
-            {formatPln(game.minBudget)}
-          </small>
-        )}
-      </button>
-    )
-  }
+  const row = (game: GameOption, from = '') => (
+    <PickRow
+      key={game.id}
+      option={game}
+      picked={pickedIds.has(game.id)}
+      budget={budget}
+      from={from}
+      onToggle={() => onPicked(togglePick(picked, game))}
+    />
+  )
   const rowsOf = (games: GameOption[], columns: number) => ({ gridTemplateRows: `repeat(${Math.ceil(games.length / columns)}, auto)` })
 
   return (

@@ -147,6 +147,15 @@
     background: currentColor;
   }
 
+  /* The checkbox and the name line share a centre; the second line sits under the name. */
+  .game-row-noted {
+    align-items: flex-start;
+  }
+
+  .game-row-noted > span {
+    margin-top: -4px;
+  }
+
   .game-row:disabled {
     opacity: 0.75;
     font-weight: 400;

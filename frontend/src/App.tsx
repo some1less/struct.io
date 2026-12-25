@@ -114,6 +114,8 @@ export default function App() {
             gamesFirst={gamesFirst}
             gamesOpen={gamesOpen}
             onGamesOpen={openGames}
+            tasks={tasks}
+            onTasks={setTasks}
             loading={loading}
             onBuild={run}
           />
