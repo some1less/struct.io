@@ -144,17 +144,65 @@ public class BuildAlternativesTests
     }
 
     [Fact]
-    public async Task Nearest_Psus_AreTheNeighboursByPrice_ThatPowerTheBuild()
+    public async Task Nearest_Psus_AreStepsByWattage_NotCopiesAndNotWeakerDearerParts()
     {
         var build = CatalogFactory.FullCoherentCatalog(); // 750 W at 450, the build needs about 480 W
-        var tooWeak = Psu(300, 400);
-        var (w500, w550, w600) = (Psu(500, 200), Psu(550, 300), Psu(600, 350));
-        var (w800, w850, w900) = (Psu(800, 500), Psu(850, 600), Psu(900, 700));
+        var tooWeak = Psu(300, 100);
+        var (w500, w550, w550Copy) = (Psu(500, 200), Psu(550, 300), Psu(550, 350));
+        var (weaker, same, w800, w850, w900) = (Psu(650, 480), Psu(750, 490), Psu(800, 500), Psu(850, 600), Psu(900, 700));
 
-        var slots = await Ask([.. build, tooWeak, w500, w550, w600, w800, w850, w900], build);
+        var slots = await Ask([.. build, tooWeak, w500, w550, w550Copy, weaker, same, w800, w850, w900], build);
 
-        Assert.Equal(Ids(w550, w600, w800, w850), slots["Psu"].NearestIds);
+        Assert.Equal(Ids(w500, w550, w800, w850), slots["Psu"].NearestIds);
         Assert.False(Row(slots["Psu"], tooWeak).IsCompatible);
+    }
+
+    [Fact]
+    public async Task ADearerPart_MustBeatACurrentOne_TheRecommenderWouldNotOffer()
+    {
+        var oversized = Psu(1500, 450);
+        var build = CatalogFactory.WithoutCategory(Category.Psu).Append(oversized).ToList();
+        var (w500, w800) = (Psu(500, 200), Psu(800, 500));
+
+        var slots = await Ask([.. build, w500, w800], build);
+
+        Assert.Equal(Ids(w500), slots["Psu"].NearestIds);
+    }
+
+    [Fact]
+    public async Task Nearest_ComparesThePointsThePageShows()
+    {
+        // Shown as 0.785 and 0.786: 79 points both on the page.
+        Component Card(string vram, decimal price) => ComponentBuilder.New(Category.Gpu, $"{vram} GB").Price(price)
+            .Spec("VRAM", vram).Spec("TDP", "200").Spec("Length", "240");
+        var (current, samePoints) = (Card("14.78", 2600), Card("14.83", 2700));
+        var build = CatalogFactory.WithoutCategory(Category.Gpu).Append(current).ToList();
+
+        var slots = await Ask([.. build, samePoints], build);
+
+        Assert.Empty(slots["Gpu"].NearestIds);
+    }
+
+    [Fact]
+    public async Task ACardPassMarkDoesNotKnow_IsNeverNearest()
+    {
+        var build = CatalogFactory.FullCoherentCatalog();
+        var unmatched = Gpu("unmatched card", 24, 900);
+
+        var slots = await Ask([.. build, unmatched], build);
+
+        Assert.True(Row(slots["Gpu"], unmatched).IsCompatible);
+        Assert.Empty(slots["Gpu"].NearestIds);
+    }
+
+    [Fact]
+    public async Task AnOfficeTask_ScoresTheRowsAsOffice()
+    {
+        var build = CatalogFactory.FullCoherentCatalog();
+
+        var slots = await Ask(build, build, Purpose.Work, tasks: ["office"]);
+
+        Assert.Equal(0.913, Row(slots["Cpu"], Named(build, "AMD Ryzen 7 7800X3D")).PerformanceScore); // √(5/6), single thread
     }
 
     [Fact]

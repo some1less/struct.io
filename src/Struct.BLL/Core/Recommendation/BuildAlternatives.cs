@@ -52,7 +52,7 @@ public class BuildAlternatives
 
         return Enum.GetValues<Category>().Where(c => BuildContext.SlotOf(c) == c).Select(slot => new SlotAlternatives(
             slot.ToString(),
-            profile.Sequence.Contains(slot) ? Nearest(offered.Where(p => p.Category == slot), slot, build[slot], purpose) : [],
+            profile.Sequence.Contains(slot) ? Nearest(offered.Where(p => p.Category == slot), build[slot], purpose) : [],
             parts.Where(p => BuildContext.SlotOf(p.Category) == slot).OrderBy(p => p.Price).ThenBy(p => p.Id)
                 .Select(p => Row(p, build, profile, purpose, total)).ToList())).ToList();
     }
@@ -74,7 +74,7 @@ public class BuildAlternatives
             violations.Add(NoPicture);
 
         return new PartAlternative(part.Id, violations.Count == 0, violations,
-            Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(part, purpose)), 3), _scorer.SourceOf(part),
+            Shown(part, purpose), _scorer.SourceOf(part),
             total - (build[part.Category]?.Price ?? 0) + part.Price);
     }
 
@@ -93,36 +93,37 @@ public class BuildAlternatives
                                      && _compatibility.Fits(build, p, psuFloor)).ToList();
     }
 
-    private List<int> Nearest(IEnumerable<Component> pool, Category slot, Component? current, Purpose purpose)
+    private List<int> Nearest(IEnumerable<Component> pool, Component? current, Purpose purpose)
     {
-        var byPrice = pool.OrderBy(p => p.Price).ThenByDescending(p => _scorer.CalculateScore(p, purpose)).ThenBy(p => p.Id);
-        // A PSU has no score, so its neighbours are by price alone.
-        var scored = slot != Category.Psu;
-        var steps = scored ? Steps(byPrice, purpose) : byPrice.ToList();
+        var steps = Steps(pool, purpose);
         if (current == null) return steps.Take(2).Select(p => p.Id).ToList();
 
         var cheaper = steps.Where(p => p.Price < current.Price).TakeLast(2);
-        var dearer = steps.Where(p => p.Price >= current.Price && p.Id != current.Id
-                                      && (!scored || Points(p, purpose) > Points(current, purpose))).Take(2);
+        var dearer = steps.Where(p => p.Price >= current.Price && Measure(p, purpose) > Measure(current, purpose)).Take(2);
         return cheaper.Concat(dearer).Select(p => p.Id).ToList();
     }
 
-    /// <summary>The parts that show more points than every cheaper one, so equal parts appear once, as the cheapest.</summary>
-    private List<Component> Steps(IEnumerable<Component> byPrice, Purpose purpose)
+    /// <summary>The parts that measure more than every cheaper one, so equal parts appear once, as the cheapest.</summary>
+    private List<Component> Steps(IEnumerable<Component> pool, Purpose purpose)
     {
         var steps = new List<Component>();
         var best = -1.0;
-        foreach (var part in byPrice)
+        foreach (var part in pool.OrderBy(p => p.Price).ThenByDescending(p => Measure(p, purpose)).ThenBy(p => p.Id))
         {
-            var points = Points(part, purpose);
-            if (points <= best) continue;
+            var measure = Measure(part, purpose);
+            if (measure <= best) continue;
             steps.Add(part);
-            best = points;
+            best = measure;
         }
 
         return steps;
     }
 
-    private double Points(Component part, Purpose purpose) =>
-        Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(part, purpose)) * 100);
+    /// <summary>Watts for a PSU, which has no score; else the whole points the page shows.</summary>
+    private double Measure(Component part, Purpose purpose) => part.Category == Category.Psu
+        ? SpecReader.GetNumber(part.TechnicalSpecs, Spec.Wattage, 0)
+        : Math.Round(Shown(part, purpose) * 100, MidpointRounding.AwayFromZero);
+
+    private double Shown(Component part, Purpose purpose) =>
+        Math.Round(PerformanceScorer.Display(_scorer.CalculateScore(part, purpose)), 3);
 }
