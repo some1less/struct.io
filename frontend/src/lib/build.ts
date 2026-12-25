@@ -17,14 +17,16 @@ export interface MissingRow {
 export type BuildRow = FilledRow | MissingRow
 
 export function buildRows(result: RecommendationResult): BuildRow[] {
-  return SLOT_ORDER.map((category) => {
+  return SLOT_ORDER.flatMap((category): BuildRow[] => {
     const slot = result.slots.find((s) => slotOf(s.category) === category)
     const top = slot && topPart(slot)
-    if (top) return { category, slot, top }
+    if (top) return [{ category, slot, top }]
     const failed = result.failedSlots.find((f) => slotOf(f.category) === category)
+    // The API names the card nowhere when the build needs none.
+    if (category === 'Gpu' && !slot && !failed) return []
     // The API names the slot by its enum value.
     const missing = failed?.reason.replace(new RegExp(`\\b${failed.category}\\b`), categoryLabel(failed.category).toLowerCase())
-    return { category, missing: missing || 'The engine gave no reason.' }
+    return [{ category, missing: missing || 'The engine gave no reason.' }]
   })
 }
 

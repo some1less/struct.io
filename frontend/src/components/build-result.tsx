@@ -4,7 +4,7 @@ import { PartList } from '@/components/part-list'
 import { ResultCard } from '@/components/result-card'
 import { StatusStrip } from '@/components/status-strip'
 import { readBottleneck } from '@/lib/bottleneck'
-import { buildRows, type SlotCategory } from '@/lib/build'
+import { buildRows, SLOT_ORDER, type SlotCategory } from '@/lib/build'
 import { categoryLabel, formatPln } from '@/lib/format'
 import { stripFor } from '@/lib/strip'
 import type { AppConfig, RecommendationResult } from '@/lib/types'
@@ -28,6 +28,8 @@ export function BuildResult({
   const reading = readBottleneck(result, config.bottleneckThreshold, config.bottleneckPurposes)
   const missing = rows.flatMap((row) => ('top' in row ? [] : [`no ${categoryLabel(row.category).toLowerCase()}`]))
   const partial = missing.length > 0
+  // A build without a card has no card row to show.
+  const shown = rows.some((row) => row.category === selected) ? selected : 'Cpu'
   const unmet = result.unmetGames.map((id) => config.games.find((g) => g.id === id)?.name ?? id)
 
   return (
@@ -47,15 +49,15 @@ export function BuildResult({
             ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)}.`
             : unmet.length
               ? `Complete ${result.purpose.toLowerCase()} build, but below the minimum of ${unmet.length > 2 ? `${unmet.length} of your games` : listWords(unmet)}.`
-              : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
+              : `Complete ${result.purpose.toLowerCase()} build. All ${rows.length === SLOT_ORDER.length ? 'eight' : 'seven'} parts fit together.`}
         </p>
       </div>
       <StatusStrip {...stripFor(result, rows, reading)} />
       <div className="grid grid-cols-[420px_1fr]">
-        <PartList rows={rows} selected={selected} onSelect={setSelected} />
+        <PartList rows={rows} selected={shown} onSelect={setSelected} />
         <PartDetail
-          key={selected}
-          row={rows.find((row) => row.category === selected)!}
+          key={shown}
+          row={rows.find((row) => row.category === shown)!}
           rows={rows}
           result={result}
           reading={reading}

@@ -25,8 +25,21 @@ describe('buildRows', () => {
     expect(filledRow(rows, 'Gpu')).toBeUndefined()
   })
 
-  it('says so when the engine gave no reason', () => {
-    expect(buildRows(result([]))[0]).toEqual({ category: 'Gpu', missing: 'The engine gave no reason.' })
+  const withoutCard = ALL_CATEGORIES.filter((c) => c !== 'Gpu').map((c) => slot(c))
+
+  it('gives seven rows for a build the answer has no card slot in', () => {
+    const rows = buildRows(result(withoutCard))
+    expect(rows.map((r) => r.category)).toEqual(SLOT_ORDER.filter((c) => c !== 'Gpu'))
+  })
+
+  it('keeps the card row when the card is a failed slot, even without a reason', () => {
+    const rows = buildRows(result(withoutCard, { failedSlots: [{ category: 'Gpu', reason: '', blockedByIds: [] }] }))
+    expect(rows).toHaveLength(8)
+    expect(rows[0]).toEqual({ category: 'Gpu', missing: 'The engine gave no reason.' })
+  })
+
+  it('says so when the engine gave no reason for another slot', () => {
+    expect(buildRows(result([]))[0]).toEqual({ category: 'Cpu', missing: 'The engine gave no reason.' })
   })
 })
 

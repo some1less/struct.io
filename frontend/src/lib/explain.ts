@@ -20,6 +20,8 @@ function bestTip(slot: SlotRecommendation, purpose: string): string | null {
 // One sentence for the detail panel; null when the data proves nothing.
 export function explainPart(row: FilledRow, rows: BuildRow[], result: RecommendationResult, reading: BottleneckReading | null): string | null {
   const { category, slot, top } = row
+  if (category === 'Cpu' && !rows.some((r) => r.category === 'Gpu'))
+    return 'It has its own graphics, so the build needs no graphics card.'
   if (slot.isPinned)
     return category === 'Gpu' ? 'You chose this card. The rest is built around it.' : `You chose this ${categoryLabel(category).toLowerCase()}.`
 
