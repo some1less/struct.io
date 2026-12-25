@@ -1,0 +1,4 @@
+id,game,gpu_gain,cpu_models,gpu_models,min_threads,min_vram_gb,min_ram_gb,min_storage_gb
+counter-strike-2,Counter-Strike 2,0.2,Intel Core i5-14400F,GeForce GTX 1650,,4,12,40
+cyberpunk-2077,Cyberpunk 2077,1.2,AMD Ryzen 5 7600|AMD Ryzen 7 7800X3D,GeForce RTX 4060|Radeon RX 7800 XT,12,8,16,55
+invented-sim,Invented Sim,0.6,,,,,32,

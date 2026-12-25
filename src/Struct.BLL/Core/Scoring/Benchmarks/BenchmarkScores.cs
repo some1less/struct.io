@@ -198,7 +198,7 @@ public partial class BenchmarkScores : IBenchmarkProvider
     }
 
     // Minimal CSV split that respects double-quoted fields (values may contain commas).
-    private static string[] SplitCsv(string line)
+    internal static string[] SplitCsv(string line)
     {
         var fields = new List<string>();
         var current = new System.Text.StringBuilder();
