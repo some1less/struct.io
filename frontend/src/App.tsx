@@ -24,7 +24,7 @@ export default function App() {
     (saved: ComponentDto[]) => void build({ budget: START_BUDGET, purpose: 'Gaming', pins: saved, games: [] }),
     [build],
   )
-  const { pins, setPins, dropped, clearDropped } = useSavedPins(buildFirst)
+  const { pins, setPins, refresh, dropped, clearDropped } = useSavedPins(buildFirst)
   const [partsOpen, setPartsOpen] = useState(false)
   const [games, setGames] = useState<GameOption[]>([])
   const [gamesOpen, setGamesOpen] = useState(false)
@@ -51,7 +51,7 @@ export default function App() {
     glideToAnswer()
     // The pressed button gets disabled or replaced, which would drop the focus to body.
     answerRef.current?.focus({ preventScroll: true })
-    void build({ budget, purpose, pins, games })
+    void build({ budget, purpose, pins, games }, refresh)
   }
 
   function openGames(open: boolean) {

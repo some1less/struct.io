@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getComponent } from './api'
 import { loadPins, refreshPins, savePins } from './pins'
 import type { ComponentDto } from './types'
@@ -11,22 +11,26 @@ export function useSavedPins(onReady: (pins: ComponentDto[]) => void) {
 
   useEffect(() => savePins(pins), [pins])
 
-  // If the API is down, saved parts are kept; the build reports the error.
+  const refresh = useCallback(
+    (asked: ComponentDto[]) =>
+      refreshPins(asked, getComponent).then((current) => {
+        // Parts added or removed while this ran stay as the user left them.
+        setPins((now) => now.flatMap((p) => (asked.includes(p) ? (current.find((c) => c.id === p.id) ?? []) : p)))
+        setDropped(asked.length - current.length)
+        return current
+      }),
+    [],
+  )
+
   useEffect(() => {
     let cancelled = false
-    void refreshPins(saved, getComponent)
-      .catch(() => saved)
-      .then((current) => {
-        if (cancelled) return
-        // Parts added or removed while this ran stay as the user left them.
-        setPins((now) => now.flatMap((p) => (saved.includes(p) ? (current.find((c) => c.id === p.id) ?? []) : p)))
-        setDropped(saved.length - current.length)
-        onReady(current)
-      })
+    void refresh(saved).then((current) => {
+      if (!cancelled) onReady(current)
+    })
     return () => {
       cancelled = true
     }
-  }, [saved, onReady])
+  }, [saved, refresh, onReady])
 
-  return { pins, setPins, dropped, clearDropped: () => setDropped(0) }
+  return { pins, setPins, refresh, dropped, clearDropped: () => setDropped(0) }
 }

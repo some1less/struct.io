@@ -215,6 +215,22 @@ test('server failure: "Try again" works and keeps the budget and the parts', asy
   await expect(page.getByRole('button', { name: `Remove ${part.name}` })).toBeVisible()
 })
 
+test('a pinned part that left the catalog is dropped on "Build it"', async ({ page, request }) => {
+  const part = (await catalog(request)).filter((c) => c.category === 'Ram').sort((a, b) => a.price - b.price)[0]
+  await open(page)
+  await page.getByRole('button', { name: /^My parts/ }).click()
+  await pin(page, part)
+  await page.route(`**/api/components/${part.id}`, (route) => route.fulfill({ status: 404 }))
+
+  const { sent } = await send(page)
+
+  expect(sent.pinnedComponentIds).toEqual([])
+  await expect(page.getByText('1 saved part is no longer in the catalog. We removed it from My parts.')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Remove ${part.name}` })).toBeHidden()
+  await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+})
+
 test('parts with different sockets do not fit; removing one fixes the build', async ({ page, request }) => {
   const parts = (await catalog(request)).sort((a, b) => a.price - b.price)
   const boards = parts.filter((c) => c.category === 'Motherboard' && c.technicalSpecs.Socket)
