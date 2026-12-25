@@ -20,36 +20,23 @@ export function PickRow({
   note?: string
 }) {
   const tooDear = !fits(option, budget)
-  const name = <span className="truncate">{option.name}</span>
-  const price = tooDear && (
-    <small className="ml-auto text-xs tabular-nums">
-      {from}
-      {formatPln(option.minBudget)}
-    </small>
-  )
   return (
     <button
       type="button"
-      className={note === undefined ? 'game-row' : 'game-row game-row-noted'}
+      className={note ? 'game-row game-row-noted' : 'game-row'}
       title={option.name}
       aria-pressed={!tooDear && picked}
       disabled={tooDear}
       onClick={onToggle}
     >
-      {note === undefined ? (
-        <>
-          {name}
-          {price}
-        </>
-      ) : (
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            {name}
-            {price}
-          </span>
-          <span className="block text-xs leading-4 font-normal opacity-75">{note}</span>
-        </span>
+      <span className="truncate">{option.name}</span>
+      {tooDear && (
+        <small className="ml-auto text-xs tabular-nums">
+          {from}
+          {formatPln(option.minBudget)}
+        </small>
       )}
+      {note && <span className="game-note text-xs leading-4 font-normal opacity-90">{note}</span>}
     </button>
   )
 }
