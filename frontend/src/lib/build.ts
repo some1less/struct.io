@@ -13,8 +13,20 @@ export interface FilledRow {
 export interface MissingRow {
   category: SlotCategory
   missing: string
+  /** The user's own parts rule the slot out, so no budget helps. */
+  blocked: boolean
 }
 export type BuildRow = FilledRow | MissingRow
+
+// Between a processor and a board alone, the only rule is the socket.
+function socketReason(result: RecommendationResult, causes: number[]): string | null {
+  const slot = result.slots.find((s) => s.category === 'Cpu')
+  const cpu = slot && topPart(slot)?.component
+  const socket = cpu?.technicalSpecs.Socket
+  return socket && socket !== '0' && causes.length === 1 && causes[0] === cpu.id
+    ? `No motherboard in the catalog has the ${socket} socket. Your processor needs it.`
+    : null
+}
 
 export function buildRows(result: RecommendationResult): BuildRow[] {
   return SLOT_ORDER.flatMap((category): BuildRow[] => {
@@ -25,8 +37,11 @@ export function buildRows(result: RecommendationResult): BuildRow[] {
     // The API names the card nowhere when the build needs none.
     if (category === 'Gpu' && !slot && !failed) return []
     // The API names the slot by its enum value.
-    const missing = failed?.reason.replace(new RegExp(`\\b${failed.category}\\b`), categoryLabel(failed.category).toLowerCase())
-    return [{ category, missing: missing || 'The engine gave no reason.' }]
+    const causes = failed?.blockedByIds ?? []
+    const missing =
+      (category === 'Motherboard' && socketReason(result, causes)) ||
+      failed?.reason.replace(new RegExp(`\\b${failed.category}\\b`), categoryLabel(failed.category).toLowerCase())
+    return [{ category, missing: missing || 'The engine gave no reason.', blocked: causes.length > 0 }]
   })
 }
 

@@ -21,7 +21,7 @@ describe('buildRows', () => {
     })
     const rows = buildRows(partial)
     expect(rows).toHaveLength(8)
-    expect(rows[0]).toEqual({ category: 'Gpu', missing: 'Could not find a compatible graphics card within 840 zł.' })
+    expect(rows[0]).toEqual({ category: 'Gpu', missing: 'Could not find a compatible graphics card within 840 zł.', blocked: false })
     expect(filledRow(rows, 'Gpu')).toBeUndefined()
   })
 
@@ -35,11 +35,37 @@ describe('buildRows', () => {
   it('keeps the card row when the card is a failed slot, even without a reason', () => {
     const rows = buildRows(result(withoutCard, { failedSlots: [{ category: 'Gpu', reason: '', blockedByIds: [] }] }))
     expect(rows).toHaveLength(8)
-    expect(rows[0]).toEqual({ category: 'Gpu', missing: 'The engine gave no reason.' })
+    expect(rows[0]).toEqual({ category: 'Gpu', missing: 'The engine gave no reason.', blocked: false })
   })
 
   it('says so when the engine gave no reason for another slot', () => {
-    expect(buildRows(result([]))[0]).toEqual({ category: 'Cpu', missing: 'The engine gave no reason.' })
+    expect(buildRows(result([]))[0]).toEqual({ category: 'Cpu', missing: 'The engine gave no reason.', blocked: false })
+  })
+})
+
+describe('a slot the user’s parts rule out', () => {
+  // The test processor has the id 1.
+  const missing = (category: string, blockedByIds: number[], cpuSpecs: Record<string, string> = { Socket: 'sTR5' }) => {
+    const failedSlots = [{ category, reason: `No ${category} in the catalog fits Test Cpu.`, blockedByIds }]
+    const rows = buildRows(result([slot('Cpu', cpuSpecs, { isPinned: true })], { failedSlots }))
+    return rows.find((r) => r.category === category)
+  }
+
+  it('names the socket when only the processor rules out the board', () => {
+    expect(missing('Motherboard', [1])).toEqual({
+      category: 'Motherboard',
+      missing: 'No motherboard in the catalog has the sTR5 socket. Your processor needs it.',
+      blocked: true,
+    })
+  })
+
+  it.each([
+    ['another category', 'Cooler', [1], undefined, 'No cooler in the catalog fits Test Cpu.'],
+    ['two causes', 'Motherboard', [1, 2], undefined, 'No motherboard in the catalog fits Test Cpu.'],
+    ['another part as the cause', 'Motherboard', [2], undefined, 'No motherboard in the catalog fits Test Cpu.'],
+    ['no socket in the spec', 'Motherboard', [1], {}, 'No motherboard in the catalog fits Test Cpu.'],
+  ])('keeps the engine’s reason for %s', (_, category, ids, specs, text) => {
+    expect(missing(category, ids, specs)).toEqual({ category, missing: text, blocked: true })
   })
 })
 

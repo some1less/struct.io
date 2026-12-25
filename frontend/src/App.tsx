@@ -129,6 +129,7 @@ export default function App() {
               purpose={built.input.purpose}
               config={config}
               onChangeBudget={editBudget}
+              onOpenParts={openParts}
             />
           ) : loading ? (
             <BuildSkeleton />

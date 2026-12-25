@@ -17,11 +17,13 @@ export function BuildResult({
   purpose,
   config,
   onChangeBudget,
+  onOpenParts,
 }: {
   result: RecommendationResult
   purpose: PixelPurpose
   config: AppConfig
   onChangeBudget: () => void
+  onOpenParts: () => void
 }) {
   const [selected, setSelected] = useState<SlotCategory>('Gpu')
   const rows = buildRows(result)
@@ -66,6 +68,7 @@ export function BuildResult({
           reading={reading}
           threshold={config.bottleneckThreshold}
           onChangeBudget={onChangeBudget}
+          onOpenParts={onOpenParts}
         />
       </div>
     </ResultCard>

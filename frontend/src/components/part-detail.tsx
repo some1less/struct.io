@@ -1,4 +1,4 @@
-import { ExternalLink, SlidersHorizontal } from 'lucide-react'
+import { Cpu, ExternalLink, SlidersHorizontal } from 'lucide-react'
 import { BalancePanel } from '@/components/balance-panel'
 import type { BottleneckReading } from '@/lib/bottleneck'
 import type { BuildRow } from '@/lib/build'
@@ -18,6 +18,7 @@ export function PartDetail({
   reading,
   threshold,
   onChangeBudget,
+  onOpenParts,
 }: {
   row: BuildRow
   rows: BuildRow[]
@@ -25,6 +26,7 @@ export function PartDetail({
   reading: BottleneckReading | null
   threshold: number
   onChangeBudget: () => void
+  onOpenParts: () => void
 }) {
   const panel = (
     <div className="px-panel grid h-[168px] flex-none place-items-center">
@@ -41,9 +43,9 @@ export function PartDetail({
           <p className="text-muted">{row.missing}</p>
         </div>
         <div>
-          <button type="button" onClick={onChangeBudget} className={BUTTON}>
-            <SlidersHorizontal size={16} aria-hidden />
-            Change the budget
+          <button type="button" onClick={row.blocked ? onOpenParts : onChangeBudget} className={BUTTON}>
+            {row.blocked ? <Cpu size={16} aria-hidden /> : <SlidersHorizontal size={16} aria-hidden />}
+            {row.blocked ? 'Open My parts' : 'Change the budget'}
           </button>
         </div>
       </div>
