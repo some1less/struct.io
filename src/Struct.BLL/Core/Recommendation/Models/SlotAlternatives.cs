@@ -11,5 +11,7 @@ public record SlotAlternatives(string Category, IReadOnlyList<int> NearestIds, I
 public record PartConflict(ViolationCode Code, IReadOnlyList<string> Slots, double? Needs, double? Has);
 
 /// <summary>One part against the other parts of the build; the total is the build's with this part in the slot.</summary>
+/// <param name="Conflicts">One per violation, in the same order.</param>
+/// <param name="RequiredWatts">What the build with this part needs, rounded up; null when that build has no PSU.</param>
 public record PartAlternative(int ComponentId, bool IsCompatible, IReadOnlyList<string> Violations,
     IReadOnlyList<PartConflict> Conflicts, double? RequiredWatts, double PerformanceScore, ScoreSource ScoreSource, decimal NewTotalPrice);
