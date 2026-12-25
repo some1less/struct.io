@@ -52,7 +52,7 @@ Note the Postgres port mismatch: `appsettings.json` points at `localhost:5432`, 
 
 Classic 3-layer split, each a separate project referenced one direction only (`API → BLL → DAL`):
 
-- **`src/Struct.API`** — controllers, `Program.cs` (DI registration + startup seeding), and the seeding pipeline. `AlgorithmsController` exposes the two algorithm endpoints: `POST /api/algorithms/recommend` and `POST /api/algorithms/validate-build`. The other controllers are standard CRUD over the entities.
+- **`src/Struct.API`** — controllers, `Program.cs` (DI registration + startup seeding), and the seeding pipeline. `AlgorithmsController` exposes the three algorithm endpoints: `POST /api/algorithms/recommend`, `POST /api/algorithms/validate-build` and `POST /api/algorithms/alternatives` (`BuildAlternatives`: for every slot of a given build, each part with whether it fits the rest, its score and the new total, plus `nearestIds`, up to two cheaper and two dearer steps among the parts the recommender itself could pick). The other controllers are standard CRUD over the entities.
 - **`src/Struct.BLL`** — business logic. Two distinct halves:
   - `Services/` — CRUD services behind interfaces, mapping entities ↔ DTOs with **Mapster** (`.Adapt<T>()`, convention-based, no central config).
   - `Core/` — **the engines, and the heart of the thesis.** All three are pure classes behind interfaces (`ICompatibilityEngine`, `IPerformanceScorer`, `IRecommendationEngine`) with zero infrastructure dependencies — which is why they are unit-testable without a database.

@@ -50,6 +50,11 @@ ids=$(curl -fs -X POST "$BASE/api/algorithms/recommend" -H 'Content-Type: applic
 if curl -fs -X POST "$BASE/api/algorithms/validate-build" -H 'Content-Type: application/json' -d "$ids" \
   | grep -q '"isCompatible":true'; then echo "ok    recommended build validates"; else echo "FAIL  recommended build does not validate"; fail=1; fi
 
+check "alternatives of the recommended build" 200 -X POST "$BASE/api/algorithms/alternatives" \
+  -H 'Content-Type: application/json' -d "{\"componentIds\":$ids,\"purpose\":\"Gaming\"}"
+check "alternatives of an unknown part" 400 -X POST "$BASE/api/algorithms/alternatives" \
+  -H 'Content-Type: application/json' -d '{"componentIds":[999999],"purpose":"Gaming"}'
+
 if curl -fs "$BASE/api/config" | grep -q '"minBudget"'; then echo "ok    config has minBudget"; else echo "FAIL  config has no minBudget"; fail=1; fi
 
 exit $fail
