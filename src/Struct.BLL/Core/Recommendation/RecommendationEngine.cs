@@ -43,7 +43,19 @@ public class RecommendationEngine : IRecommendationEngine
             candidates[category] = parts.Where(p => PartFloors.IsCandidate(p, profile.Floors, _benchmarks)).ToList();
         }
 
-        var pinned = await LoadPinnedAsync(request);
+        var pinned = await PinnedParts.LoadAsync(_repository, _compatibility, request.PinnedComponentIds);
+        var pinnedPrice = pinned.Sum(p => p.Price);
+        // Null when money is not the reason: no budget completes the pins, or one not above the request's would.
+        decimal? MinBudget() =>
+            CheapestBuild.MinBudget(candidates, profile, _compatibility, _settings, pinned: pinned) is { } min && min > request.Budget
+                ? min
+                : null;
+
+        if (pinnedPrice > request.Budget)
+            throw new InvalidPinnedPartsException(
+                $"Pinned parts cost {Money.Zl(pinnedPrice)}, {Money.Zl(pinnedPrice - request.Budget)} more than the {Money.Zl(request.Budget)} budget.",
+                MinBudget());
+
         var solution = _solver.Solve(new BuildProblem(candidates, profile, purpose, request.Budget) { Pinned = pinned });
 
         foreach (var failed in solution.FailedSlots)
@@ -55,7 +67,8 @@ public class RecommendationEngine : IRecommendationEngine
             TotalBudget = request.Budget,
             ActualTotalPrice = solution.TotalPrice,
             IsSuccess = solution.FailedSlots.Count == 0,
-            FailedSlots = solution.FailedSlots
+            FailedSlots = solution.FailedSlots,
+            MinBudget = solution.FailedSlots.Count == 0 ? null : MinBudget()
         };
 
         foreach (var category in profile.Sequence)
@@ -96,19 +109,9 @@ public class RecommendationEngine : IRecommendationEngine
         result.Message = result.IsSuccess
             ? "Build generated successfully."
             : $"Incomplete build: could not fill {string.Join(", ", result.FailedSlots.Select(f => f.Category))}."
-              + (pinned.Count > 0 ? $" Pinned parts use {Money.Zl(pinned.Sum(p => p.Price))} of the {Money.Zl(request.Budget)} budget." : "");
+              + (pinned.Count > 0 ? $" Pinned parts use {Money.Zl(pinnedPrice)} of the {Money.Zl(request.Budget)} budget." : "");
 
         return result;
-    }
-
-    private async Task<List<Component>> LoadPinnedAsync(RecommendationRequest request)
-    {
-        var pinned = await PinnedParts.LoadAsync(_repository, _compatibility, request.PinnedComponentIds);
-        var total = pinned.Sum(p => p.Price);
-        if (total > request.Budget)
-            throw new InvalidPinnedPartsException(
-                $"Pinned parts cost {Money.Zl(total)}, {Money.Zl(total - request.Budget)} more than the {Money.Zl(request.Budget)} budget.");
-        return pinned;
     }
 
     // A solver only says the budget was too small; when the pins rule out every part of the slot, no budget helps.
