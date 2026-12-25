@@ -135,8 +135,8 @@ It reads the catalog (first argument, default `data/clean_database.json`), the t
 | `grid.csv` | All four solvers for both purposes, budgets 3000 to 25000 zł in steps of 125. One row per budget, purpose and solver |
 | `topk.csv` | The exact solver with only the 10, 20, 40 or all best parts per slot, at a few budgets: what the shortlist loses |
 | `lambda.csv` | The solvers with different weights of the CPU/GPU imbalance penalty, at a few budgets |
-| `tasks.csv` | Like `grid.csv` for each work task, from its minimum budget; `work` rows are plain Work for comparison |
-| `sanity.csv` | Plausibility findings for `multistart` and `exact`: `violation`, `exempt` (no better choice exists) or `report` (information). Rules are in [Plausibility.cs](tools/Struct.Evaluation/Plausibility.cs) |
+| `tasks.csv` | Like `grid.csv` for each work task: at its minimum budget, then at every multiple of 500 zł up to 25000. `work` rows are plain Work for comparison |
+| `sanity.csv` | Plausibility findings for `multistart` and `exact`: `violation`, `exempt` (the limit is broken, but nothing better was available: no power supply in range, or no single-slot upgrade fits the money left) or `report` (information). Rules are in [Plausibility.cs](tools/Struct.Evaluation/Plausibility.cs) |
 | `run.json` | Commit, dirty flag, arguments, catalog row count, hashes of catalog and tables, duration |
 | `clean_database.json`, `appsettings.json`, two PassMark CSVs | Copies of the inputs |
 | `changes.patch` | Uncommitted changes, only when the working tree was dirty |
@@ -146,6 +146,10 @@ Columns of `grid.csv`, `topk.csv`, `lambda.csv` and `tasks.csv`:
 
 | Column | Meaning |
 |---|---|
+| `topk` | Exact solver only (empty for the others): how many best parts per slot it may use, `all` means no limit. The power supply slot also keeps the cheapest unit of each wattage |
+| `lambda` | Weight of the CPU/GPU imbalance penalty used in the row |
+| `price`, `budget_used_pct` | Total price of the build in zł, and that total as a percentage of the budget |
+| `cpu_score`, `gpu_score` | Raw scores for the row's purpose, empty if the build has no such part. The website shows their square root (`PerformanceScorer.Display`), so the two do not look alike |
 | `objective` | The value the solvers maximize (higher is better). Compare only builds that fill the same slots |
 | `pct_of_optimal` | `objective` as a percentage of the best build among the compared runs (most filled slots, then highest objective). Empty if the run filled other slots or the best value is not positive |
 | `filled` | Number of parts in the build |
