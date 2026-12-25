@@ -315,21 +315,59 @@ public class BuildSolverTests
         Assert.Equal(7250m, local.TotalPrice);
     }
 
+    // An sTR5 CPU that the cooler takes and no board does.
+    private static (List<Component> Catalog, Component Orphan) WithOrphanCpu()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Single(c => c.Category == Category.Cooler).TechnicalSpecs["CpuSockets"] += ", sTR5";
+        Component orphan = ComponentBuilder.New(Category.Cpu, "Orphan sTR5 CPU").Price(3000)
+            .Spec("Socket", "sTR5").Spec("MemoryType", "DDR5").Spec("TDP", "200")
+            .Spec("Cores", "24").Spec("Threads", "48").Spec("BaseClock", "4.2").Spec("BoostClock", "5.3");
+        catalog.Add(orphan);
+        return (catalog, orphan);
+    }
+
+    [Fact]
+    public void Greedy_DoesNotBuyACpu_ThatNoBoardFits()
+    {
+        var (catalog, orphan) = WithOrphanCpu();
+
+        var solution = Engines.Greedy().Solve(Engines.Problem(catalog, 15000m, Purpose.Work));
+
+        Assert.Empty(solution.FailedSlots);
+        Assert.NotEqual(orphan.Name, solution.Build.Cpu!.Name);
+    }
+
+    [Fact]
+    public void Greedy_WithAPinThatClosesASlot_StillFillsEveryOtherSlot()
+    {
+        var (catalog, orphan) = WithOrphanCpu();
+        var problem = Engines.Problem(catalog, 15000m, Purpose.Work) with { Pinned = [orphan] };
+
+        var solution = Engines.Greedy().Solve(problem);
+
+        Assert.Equal("Motherboard", Assert.Single(solution.FailedSlots).Category);
+        Assert.Equal(7, solution.Build.Components.Count());
+    }
+
     [Fact]
     public void LocalSearch_RepairsTheBuild_ByChangingAPart_SoTheEmptySlotFits()
     {
-        // No case fits the 4090 (304 mm > 280 mm), so the reserve has no case to price and greedy buys the 4090.
-        // The case cannot go in alone; together with the 4060 (200 mm) it can.
+        // Only the Mini-ITX case takes the 4090 (304 mm) and the only board is ATX. The reserve prices each slot alone,
+        // so greedy buys the 4090 and then neither the board nor the case can go in without closing the other.
+        // Swapping to the 4060 (200 mm) opens the short ATX case.
         var catalog = CatalogFactory.UpgradableCatalog().Where(c => c.Category != Category.Case).ToList();
         catalog.Add(ComponentBuilder.New(Category.Case, "Compact mid-tower").Price(400)
             .Spec("SupportedMotherboards", "ATX, Micro-ATX, Mini-ITX").Spec("MaxGpuLength", "280").Spec("MaxCoolerHeight", "170"));
+        catalog.Add(ComponentBuilder.New(Category.Case, "Long Mini-ITX case").Price(400)
+            .Spec("SupportedMotherboards", "Mini-ITX").Spec("MaxGpuLength", "360").Spec("MaxCoolerHeight", "170"));
         var problem = Engines.Problem(catalog, 9000m);
         var settings = TestConfig.Recommendation with { SlotBudgetTolerance = 10m };
 
         var greedy = Engines.Greedy(settings).Solve(problem);
         var local = Engines.GreedyLocalSearch(settings).Solve(problem);
 
-        Assert.Equal("Case", Assert.Single(greedy.FailedSlots).Category);
+        Assert.Equal(["Motherboard", "Case"], greedy.FailedSlots.Select(f => f.Category));
         Assert.Contains("4090", greedy.Build.Gpu!.Name);
         Assert.Empty(local.FailedSlots);
         Assert.Contains("4060", local.Build.Gpu!.Name);

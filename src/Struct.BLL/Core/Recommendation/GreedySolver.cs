@@ -9,8 +9,8 @@ namespace Struct.BLL.Core.Recommendation;
 /// Baseline: fills slots in the profile's sequence, each with the best-scoring compatible part within its
 /// slot budget (weight share × tolerance, capped by what is left of the total; an uncapped slot only by the latter), as long as what is left after it
 /// still pays for the cheapest part, fitting the build with it, of every slot still empty: the later ones and those
-/// already skipped, so local search can fill them. A slot's leftover or overspend cascades onto the remaining slots
-/// in proportion to their weights.
+/// already skipped, so local search can fill them. A part that leaves an empty slot with no compatible part is not taken.
+/// A slot's leftover or overspend cascades onto the remaining slots in proportion to their weights.
 /// </summary>
 public class GreedySolver : IBuildSolver
 {
@@ -49,7 +49,7 @@ public class GreedySolver : IBuildSolver
                 .Where(c => c.Price <= maxPrice)
                 .Where(c => _compatibilityEngine.CheckCompatibility(solution.Build, c).IsCompatible)
                 .RankByScore(_scorer, problem.Purpose)
-                .FirstOrDefault(c => c.Price + Reserve(problem, With(solution.Build, c)) <= problem.Budget - spent);
+                .FirstOrDefault(c => c.Price + Reserve(problem, solution.Build, With(solution.Build, c)) <= problem.Budget - spent);
 
             if (best == null)
             {
@@ -91,13 +91,24 @@ public class GreedySolver : IBuildSolver
         return true;
     }
 
-    /// <summary>What the cheapest compatible part of every slot still empty in <paramref name="build"/> costs.</summary>
+    /// <summary>What the cheapest compatible part of every slot still empty in <paramref name="trial"/> costs; null when the step
+    /// from <paramref name="before"/> leaves one of them with no compatible part.</summary>
     // shortcut: each empty slot is priced alone against the build, not against the other empty slots
     // (the cheapest board may not fit the cheapest case); the local-search repair move covers what this misses.
-    internal decimal Reserve(BuildProblem problem, BuildContext build) =>
-        // A slot with no compatible part reserves 0: it fails either way.
-        problem.Profile.Sequence.Where(c => build[c] == null).Sum(next => problem.Candidates[next].OrderBy(c => c.Price)
-            .FirstOrDefault(c => _compatibilityEngine.CheckCompatibility(build, c).IsCompatible)?.Price ?? 0);
+    internal decimal? Reserve(BuildProblem problem, BuildContext before, BuildContext trial)
+    {
+        Component? Cheapest(BuildContext build, Category slot) => problem.Candidates[slot].OrderBy(c => c.Price)
+            .FirstOrDefault(c => _compatibilityEngine.CheckCompatibility(build, c).IsCompatible);
+
+        decimal reserve = 0;
+        foreach (var slot in problem.Profile.Sequence.Where(c => trial[c] == null))
+        {
+            if (Cheapest(trial, slot) is { } part) reserve += part.Price;
+            // A slot that had no compatible part before the step adds 0: it fails either way.
+            else if (Cheapest(before, slot) != null) return null;
+        }
+        return reserve;
+    }
 
     private static BuildContext With(BuildContext build, Component pick)
     {
