@@ -243,7 +243,7 @@ public class WorkTaskTests
     public async Task Recommend_RejectsTasksItCannotServe(string id, Purpose purpose, int budget, string message)
     {
         var (budgets, _) = await Budgets(CatalogFactory.FullCoherentCatalog());
-        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, new GameBudgets(), budgets);
+        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, new GameBudgets(), budgets, null!);
 
         var response = await controller.Recommend(new RecommendationRequest { Budget = budget, Purpose = purpose, Tasks = [id] });
 

@@ -22,6 +22,7 @@ public class AlgorithmsController : ControllerBase
     private readonly RecommendationSettings _settings;
     private readonly GameBudgets _games;
     private readonly TaskBudgets _tasks;
+    private readonly BuildAlternatives _alternatives;
 
     public AlgorithmsController(
         IRecommendationEngine recommendationEngine,
@@ -29,8 +30,10 @@ public class AlgorithmsController : ControllerBase
         IComponentService componentService,
         RecommendationSettings settings,
         GameBudgets games,
-        TaskBudgets tasks)
+        TaskBudgets tasks,
+        BuildAlternatives alternatives)
     {
+        _alternatives = alternatives;
         _games = games;
         _tasks = tasks;
         _recommendationEngine = recommendationEngine;
@@ -53,7 +56,7 @@ public class AlgorithmsController : ControllerBase
             return BadRequest(new { Message = $"Budget is too high. Maximum budget is {Money.Zl(MaxBudget)}." });
         }
 
-        if ((GamesError(request) ?? TasksError(request)) is { } error)
+        if ((GamesError(request.Purpose, request.Games, request.Budget) ?? TasksError(request.Purpose, request.Tasks, request.Budget)) is { } error)
         {
             return BadRequest(new { Message = error });
         }
@@ -76,23 +79,47 @@ public class AlgorithmsController : ControllerBase
         return Ok(result);
     }
 
-    private string? GamesError(RecommendationRequest request)
+    [HttpPost("alternatives")]
+    public async Task<IActionResult> Alternatives([FromBody] AlternativesRequest request)
     {
-        if (request.Games.Length == 0) return null;
-        if (request.Purpose != Purpose.Gaming) return "Games can be picked only for the Gaming purpose.";
+        if (request.ComponentIds.Length == 0)
+        {
+            return BadRequest(new { Message = "Component ID list cannot be empty." });
+        }
 
-        return PickError("game", request.Games, _games.Games.Select(g => (g.Id, g.Name, g.MinBudget)), request.Budget);
+        if ((GamesError(request.Purpose, request.Games, null) ?? TasksError(request.Purpose, request.Tasks, null)) is { } error)
+        {
+            return BadRequest(new { Message = error });
+        }
+
+        try
+        {
+            return Ok(await _alternatives.ForAsync(request));
+        }
+        catch (InvalidPinnedPartsException ex)
+        {
+            return BadRequest(new { ex.Message });
+        }
     }
 
-    private string? TasksError(RecommendationRequest request)
+    private string? GamesError(Purpose purpose, string[] games, decimal? budget)
     {
-        if (request.Tasks.Length == 0) return null;
-        if (request.Purpose != Purpose.Work) return "Tasks can be picked only for the Work purpose.";
-        return PickError("task", request.Tasks, _tasks.Tasks.Select(t => (t.Id, t.Name, t.MinBudget)), request.Budget);
+        if (games.Length == 0) return null;
+        if (purpose != Purpose.Gaming) return "Games can be picked only for the Gaming purpose.";
+
+        return PickError("game", games, _games.Games.Select(g => (g.Id, g.Name, g.MinBudget)), budget);
     }
 
+    private string? TasksError(Purpose purpose, string[] tasks, decimal? budget)
+    {
+        if (tasks.Length == 0) return null;
+        if (purpose != Purpose.Work) return "Tasks can be picked only for the Work purpose.";
+        return PickError("task", tasks, _tasks.Tasks.Select(t => (t.Id, t.Name, t.MinBudget)), budget);
+    }
+
+    /// <param name="budget">Null when the request has none: then only unknown ids are errors.</param>
     private static string? PickError(string kind, string[] picked, IEnumerable<(string Id, string Name, decimal MinBudget)> offered,
-        decimal budget)
+        decimal? budget)
     {
         var byId = offered.ToDictionary(o => o.Id);
         foreach (var id in picked)
