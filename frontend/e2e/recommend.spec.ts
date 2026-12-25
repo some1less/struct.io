@@ -208,11 +208,27 @@ test('server failure: "Try again" works and keeps the budget and the parts', asy
   await page.unroute(RECOMMEND)
   const { sent } = await send(page, 'Try again')
 
-  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [] })
+  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [], tasks: [] })
   await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
   await expect(budgetField(page)).toHaveValue('12 000')
   await page.getByRole('button', { name: /^My parts/ }).click()
   await expect(page.getByRole('button', { name: `Remove ${part.name}` })).toBeVisible()
+})
+
+test('a pinned part that left the catalog is dropped on "Build it"', async ({ page, request }) => {
+  const part = (await catalog(request)).filter((c) => c.category === 'Ram').sort((a, b) => a.price - b.price)[0]
+  await open(page)
+  await page.getByRole('button', { name: /^My parts/ }).click()
+  await pin(page, part)
+  await page.route(`**/api/components/${part.id}`, (route) => route.fulfill({ status: 404 }))
+
+  const { sent } = await send(page)
+
+  expect(sent.pinnedComponentIds).toEqual([])
+  await expect(page.getByText('1 saved part is no longer in the catalog. We removed it from My parts.')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Remove ${part.name}` })).toBeHidden()
+  await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 })
 
 test('parts with different sockets do not fit; removing one fixes the build', async ({ page, request }) => {
@@ -270,7 +286,7 @@ test('partial build: the empty slot says why in plain words', async ({ page }) =
     (r) => {
       r.actualTotalPrice -= gpuOf(r).price
       r.slots = r.slots.filter((s) => s.category !== 'Gpu')
-      r.failedSlots = [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.' }]
+      r.failedSlots = [{ category: 'Gpu', reason: 'Could not find a compatible Gpu within 840 zł.', blockedByIds: [] }]
       r.isSuccess = false
     },
     422,
@@ -291,10 +307,8 @@ const gameRow = (page: Page, game: GameOption) => page.getByRole('button', { nam
 const allGames = (page: Page) => page.getByRole('button', { name: /^All \d+ games/ })
 const doneButton = (page: Page) => page.getByRole('button', { name: 'Done', exact: true })
 
-async function gamesOf(request: APIRequestContext) {
-  const config: AppConfig = await (await request.get(`${API_BASE}/api/config`)).json()
-  return config.games
-}
+const configOf = async (request: APIRequestContext): Promise<AppConfig> => (await request.get(`${API_BASE}/api/config`)).json()
+const gamesOf = async (request: APIRequestContext) => (await configOf(request)).games
 
 /** Adds a game no budget of these tests reaches. */
 async function withDearGame(page: Page) {
@@ -438,4 +452,108 @@ test('a refusal without parts offers the budget', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Test refusal.')
   await page.getByRole('button', { name: 'Change the budget' }).click()
   await expect(budgetField(page)).toBeFocused()
+})
+
+const taskRows = (page: Page) => page.getByRole('group', { name: 'Work tasks' }).getByRole('button')
+
+test('tasks: the rows come from the config, a pick is sent for Work only, Undo restores it', async ({ page, request }) => {
+  const { tasks } = await configOf(request)
+  await open(page)
+  await budgetField(page).fill('12000')
+  await tile(page, 'Work').click()
+  await expect(taskRows(page)).toHaveText(tasks.map((t) => new RegExp(`^${t.name}`)))
+
+  const row = taskRows(page).first()
+  await row.click()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  expect((await send(page)).sent.tasks).toEqual([tasks[0].id])
+
+  await tile(page, 'Gaming').click()
+  expect((await send(page)).sent.tasks).toEqual([])
+
+  await tile(page, 'Work').click()
+  await send(page)
+  await row.click()
+  await expect(page.getByText('Tasks changed.')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+})
+
+test('a task without a card: seven parts, and the next build has a card again', async ({ page, request }) => {
+  const task = (await configOf(request)).tasks.find((t) => !t.needsGpu && t.minRamGb > 0)!
+  await open(page)
+  await budgetField(page).fill('12000')
+  await tile(page, 'Work').click()
+  const row = taskRows(page).filter({ hasText: task.name })
+  await row.click()
+
+  await send(page)
+
+  await expect(page.getByRole('button', { name: ROW })).toHaveCount(7)
+  await expect(page.getByText('Not needed. The processor has its own graphics')).toBeVisible()
+  await expect(page.getByText('Complete work build. All seven parts fit together.')).toBeVisible()
+  await expect(page.locator('.status-strip')).toContainText('Complete: all 7 parts fit')
+  await expect(page.getByRole('button', { name: /^Processor/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('It has its own graphics, so the build needs no graphics card.')).toBeVisible()
+
+  await row.click()
+  await send(page)
+
+  await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
+  await expect(page.getByRole('button', { name: /^Graphics card/ })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a board the pinned processor rules out: names the socket and opens My parts', async ({ page }) => {
+  await open(page)
+  let socket = ''
+  await alter(
+    page,
+    (r) => {
+      const cpu = r.slots.find((s) => s.category === 'Cpu')!.recommendations[0].component
+      socket = cpu.technicalSpecs.Socket
+      r.slots = r.slots.filter((s) => s.category !== 'Motherboard')
+      r.failedSlots = [{ category: 'Motherboard', reason: `No Motherboard we can recommend fits ${cpu.name}.`, blockedByIds: [cpu.id] }]
+      r.isSuccess = false
+    },
+    422,
+  )
+  await send(page)
+
+  await page.getByRole('button', { name: /^Motherboard.*Nothing fits/ }).click()
+  await expect(page.getByText(`No motherboard in the catalog has the ${socket} socket. Your processor needs it.`)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change the budget' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open My parts' }).press('Enter')
+
+  const toggle = page.getByRole('button', { name: /^My parts/ })
+  await expect(toggle).toBeFocused()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('an unmet task: the header names it and the strip counts it', async ({ page, request }) => {
+  const [task] = (await configOf(request)).tasks
+  await open(page)
+  await tile(page, 'Work').click()
+  await alter(page, (r) => (r.unmetTasks = [task.id]))
+
+  await send(page)
+
+  await expect(page.getByText(`Complete work build, but below the minimum of ${task.name}.`)).toBeVisible()
+  await expect(page.locator('.status-strip')).toContainText('Below the minimum of 1 task')
+})
+
+test('no processor and no card: the card row does not speak of the processor’s graphics', async ({ page, request }) => {
+  // In the test catalog, the only processor for this board has no graphics.
+  const board = (await catalog(request)).find((c) => c.name === 'MSI PRO B760M-A WIFI DDR5')!
+  await open(page)
+  await page.getByRole('button', { name: /^My parts/ }).click()
+  await pin(page, board)
+  await tile(page, 'Work').click()
+  await taskRows(page).filter({ hasText: 'Office' }).click()
+
+  await send(page)
+
+  await expect(page.getByRole('button', { name: /^Processor.*Nothing fits/ })).toBeVisible()
+  await expect(page.getByText('Not needed')).toBeVisible()
+  await expect(page.getByText('has its own graphics')).toHaveCount(0)
 })

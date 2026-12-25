@@ -2,20 +2,32 @@ import { useCallback, useRef, useState } from 'react'
 import { getConfig, getRecommendation, RequestRejected } from './api'
 import { fits } from './games'
 import { pinsTotal } from './pins'
-import type { AppConfig, ComponentDto, GameOption, Purpose, RecommendationRequest, RecommendationResult } from './types'
+import type {
+  AppConfig,
+  ComponentDto,
+  GameOption,
+  Purpose,
+  RecommendationRequest,
+  RecommendationResult,
+  TaskOption,
+} from './types'
 
 export interface BuildInput {
   budget: number
-  purpose: Exclude<Purpose, 'Office'>
+  purpose: Purpose
   pins: ComponentDto[]
   games: GameOption[]
+  tasks: TaskOption[]
 }
 
-export const toRequest = ({ budget, purpose, pins, games }: BuildInput): RecommendationRequest => ({
+const within = (picked: GameOption[], budget: number) => picked.filter((p) => fits(p, budget)).map((p) => p.id)
+
+export const toRequest = ({ budget, purpose, pins, games, tasks }: BuildInput): RecommendationRequest => ({
   budget,
   purpose,
   pinnedComponentIds: pins.map((c) => c.id),
-  games: purpose === 'Gaming' ? games.filter((g) => fits(g, budget)).map((g) => g.id) : [],
+  games: purpose === 'Gaming' ? within(games, budget) : [],
+  tasks: purpose === 'Work' ? within(tasks, budget) : [],
 })
 
 export interface BuildFailure {
@@ -31,6 +43,8 @@ interface Outcome {
   failure: BuildFailure | null
 }
 
+type RefreshPins = (pins: ComponentDto[]) => Promise<ComponentDto[]>
+
 export function useBuild() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [outcome, setOutcome] = useState<Outcome>({ built: null, failure: null })
@@ -39,9 +53,9 @@ export function useBuild() {
   const latest = useRef(0)
   const configRequest = useRef<Promise<AppConfig> | null>(null)
 
-  const build = useCallback((input: BuildInput): Promise<void> => {
+  // `refresh` re-reads the pins inside the build, so loading is already on and a later build still wins.
+  const build = useCallback((input: BuildInput, refresh?: RefreshPins): Promise<void> => {
     const id = ++latest.current
-    const request = toRequest(input)
     setLoading(true)
     // A failed config request is forgotten, so the next build asks again.
     configRequest.current ??= getConfig().catch((e: unknown) => {
@@ -54,9 +68,10 @@ export function useBuild() {
       setLoading(false)
     }
     return configRequest.current
-      .then((loaded) => {
+      .then(async (loaded) => {
         setConfig(loaded)
-        return getRecommendation(request)
+        if (refresh) input = { ...input, pins: await refresh(input.pins) }
+        return getRecommendation(toRequest(input))
       })
       .then(
         (result) => settle({ built: { input, result }, failure: null }),

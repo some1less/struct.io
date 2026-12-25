@@ -7,7 +7,7 @@ import { BuildSkeleton } from '@/components/build-skeleton'
 import { PauseButton } from '@/components/pause-button'
 import { budgetError, START_BUDGET } from '@/lib/budget'
 import { changedInputs } from '@/lib/outdated'
-import type { ComponentDto, GameOption } from '@/lib/types'
+import type { ComponentDto, GameOption, TaskOption } from '@/lib/types'
 import { toRequest, useBuild } from '@/lib/use-build'
 import { useGlide } from '@/lib/use-glide'
 import { useSavedPins } from '@/lib/use-saved-pins'
@@ -21,21 +21,22 @@ export default function App() {
   const [purpose, setPurpose] = useState<PixelPurpose>('Gaming')
   const [budget, setBudget] = useState(START_BUDGET)
   const buildFirst = useCallback(
-    (saved: ComponentDto[]) => void build({ budget: START_BUDGET, purpose: 'Gaming', pins: saved, games: [] }),
+    (saved: ComponentDto[]) => void build({ budget: START_BUDGET, purpose: 'Gaming', pins: saved, games: [], tasks: [] }),
     [build],
   )
-  const { pins, setPins, dropped, clearDropped } = useSavedPins(buildFirst)
+  const { pins, setPins, refresh, dropped, clearDropped } = useSavedPins(buildFirst)
   const [partsOpen, setPartsOpen] = useState(false)
   const [games, setGames] = useState<GameOption[]>([])
   const [gamesOpen, setGamesOpen] = useState(false)
   // The picks that lead the closed list. Taken when the list closes, so a row never moves under the pointer.
   const [gamesFirst, setGamesFirst] = useState<GameOption[]>([])
+  const [tasks, setTasks] = useState<TaskOption[]>([])
   const [waveFrom, setWaveFrom] = useState<Point | null>(null)
   const [paused, setPaused] = useState(false)
   const budgetRef = useRef<HTMLInputElement>(null)
   const [answerRef, glideToAnswer] = useGlide(loading, built ?? failure)
 
-  const changed = built && !loading ? changedInputs(toRequest(built.input), toRequest({ budget, purpose, pins, games })) : null
+  const changed = built && !loading ? changedInputs(toRequest(built.input), toRequest({ budget, purpose, pins, games, tasks })) : null
 
   function editBudget() {
     budgetRef.current?.focus()
@@ -51,7 +52,7 @@ export default function App() {
     glideToAnswer()
     // The pressed button gets disabled or replaced, which would drop the focus to body.
     answerRef.current?.focus({ preventScroll: true })
-    void build({ budget, purpose, pins, games })
+    void build({ budget, purpose, pins, games, tasks }, refresh)
   }
 
   function openGames(open: boolean) {
@@ -82,6 +83,7 @@ export default function App() {
     setPins(built.input.pins)
     setGames(built.input.games)
     setGamesFirst(built.input.games)
+    setTasks(built.input.tasks)
     budgetRef.current?.focus({ preventScroll: true })
   }
 
@@ -112,6 +114,8 @@ export default function App() {
             gamesFirst={gamesFirst}
             gamesOpen={gamesOpen}
             onGamesOpen={openGames}
+            tasks={tasks}
+            onTasks={setTasks}
             loading={loading}
             onBuild={run}
           />
@@ -125,6 +129,7 @@ export default function App() {
               purpose={built.input.purpose}
               config={config}
               onChangeBudget={editBudget}
+              onOpenParts={openParts}
             />
           ) : loading ? (
             <BuildSkeleton />

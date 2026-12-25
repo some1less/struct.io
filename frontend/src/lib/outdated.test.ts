@@ -7,6 +7,7 @@ const req = (over: Partial<RecommendationRequest> = {}): RecommendationRequest =
   purpose: 'Gaming',
   pinnedComponentIds: [1, 2],
   games: [],
+  tasks: [],
   ...over,
 })
 
@@ -23,6 +24,14 @@ describe('changedInputs', () => {
 
   it('does not name the games on a change of purpose', () => {
     expect(changedInputs(req({ games: ['a'] }), req({ purpose: 'Work' }))).toBe('Purpose changed.')
+  })
+
+  it('names the tasks the way it names the games', () => {
+    const work = (tasks: string[], budget = 9000) => req({ purpose: 'Work', tasks, budget })
+    expect(changedInputs(work(['a', 'b']), work(['b', 'a']))).toBeNull()
+    expect(changedInputs(work([]), work(['a']))).toBe('Tasks changed.')
+    expect(changedInputs(work([]), work(['a'], 9100))).toBe('Budget and tasks changed.')
+    expect(changedInputs(work(['a']), req())).toBe('Purpose changed.')
   })
 
   it.each([

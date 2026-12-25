@@ -5,7 +5,8 @@ using Struct.DAL.Repositories.Interfaces;
 
 namespace Struct.BLL.Core.Recommendation.Tasks;
 
-public record TaskBudget(string Id, string Name, decimal MinBudget);
+public record TaskBudget(
+    string Id, string Name, decimal MinBudget, bool NeedsGpu, double MinCpuCores, double MinRamGb, double MinGpuVramGb);
 
 /// <summary>The lowest budget of each task, computed once.</summary>
 public class TaskBudgets
@@ -23,7 +24,8 @@ public class TaskBudgets
             var (_, profile) = TaskProfile.Compose(recommendation, [task], []);
             var candidates = await CheapestBuild.CandidatesAsync(repository, profile, benchmarks);
             if (CheapestBuild.MinBudget(candidates, profile, compatibility, recommendation) is { } min)
-                tasks.Add(new TaskBudget(task.Id, task.Name, min));
+                tasks.Add(new TaskBudget(task.Id, task.Name, min,
+                    task.NeedsGpu, task.MinCpuCores, task.MinRamGb, task.MinGpuVramGb));
             else
                 leftOut.Add(task.Id);
         }

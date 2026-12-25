@@ -225,6 +225,16 @@ public class WorkTaskTests
     }
 
     [Fact]
+    public async Task Budgets_CarryWhatEachTaskAsksFor()
+    {
+        var (budgets, _) = await Budgets(CatalogFactory.FullCoherentCatalog());
+
+        Assert.Equal(
+            TestConfig.Tasks.All.Select(t => (t.Id, t.NeedsGpu, t.MinCpuCores, t.MinRamGb, t.MinGpuVramGb)),
+            budgets.Tasks.Select(t => (t.Id, t.NeedsGpu, t.MinCpuCores, t.MinRamGb, t.MinGpuVramGb)));
+    }
+
+    [Fact]
     public async Task Config_ListsTheTasks()
     {
         var (budgets, _) = await Budgets(CatalogFactory.FullCoherentCatalog());
@@ -233,7 +243,7 @@ public class WorkTaskTests
 
         var json = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(response).Value, JsonSerializerOptions.Web);
         Assert.Contains("\"purposes\":[\"Gaming\",\"Work\"]", json);
-        Assert.Contains("\"tasks\":[{\"id\":\"office\",\"name\":\"Office\",\"minBudget\":4700}", json);
+        Assert.Contains("\"tasks\":[{\"id\":\"office\",\"name\":\"Office\",\"minBudget\":4700,\"needsGpu\":false,", json);
     }
 
     [Theory]

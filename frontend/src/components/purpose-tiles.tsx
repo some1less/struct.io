@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import { GamePicker } from '@/components/game-picker'
-import type { GameOption } from '@/lib/types'
+import { PickRow } from '@/components/pick-row'
+import { togglePick } from '@/lib/games'
+import { taskNeeds } from '@/lib/tasks'
+import type { GameOption, TaskOption } from '@/lib/types'
 import { PixelIcon } from '@/pixel/pixel-icon'
 import type { PixelPurpose } from '@/pixel/palette'
 import './purpose-tiles.css'
@@ -20,6 +23,9 @@ export function PurposeTiles({
   gamesFirst,
   gamesOpen,
   onGamesOpen,
+  allTasks,
+  tasks,
+  onTasks,
 }: {
   purpose: PixelPurpose
   onChoose: (purpose: PixelPurpose) => void
@@ -30,6 +36,9 @@ export function PurposeTiles({
   gamesFirst: GameOption[]
   gamesOpen: boolean
   onGamesOpen: (open: boolean) => void
+  allTasks: TaskOption[]
+  tasks: TaskOption[]
+  onTasks: (tasks: TaskOption[]) => void
 }) {
   const doors = useRef<HTMLDivElement>(null)
   const gaming = useRef<HTMLDivElement>(null)
@@ -74,9 +83,26 @@ export function PurposeTiles({
               onPicked={onGames}
             />
           ) : (
-            <span aria-hidden="true" className="door-vertical">
-              Work
-            </span>
+            <>
+              <span aria-hidden="true" className="door-vertical">
+                Work
+              </span>
+              <div className="door-layer door-few" inert={purpose !== 'Work' || gamesOpen} role="group" aria-label="Work tasks">
+                <div className="grid">
+                  {allTasks.map((task) => (
+                    <PickRow
+                      key={task.id}
+                      option={task}
+                      picked={tasks.some((p) => p.id === task.id)}
+                      budget={budget}
+                      from="from "
+                      note={taskNeeds(task)}
+                      onToggle={() => onTasks(togglePick(tasks, task))}
+                    />
+                  ))}
+                </div>
+              </div>
+            </>
           )}
         </div>
       ))}

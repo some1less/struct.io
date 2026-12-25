@@ -4,7 +4,7 @@ import { PurposeTiles } from '@/components/purpose-tiles'
 import { Slider } from '@/components/ui/slider'
 import { budgetError, MAX_BUDGET } from '@/lib/budget'
 import { formatPln } from '@/lib/format'
-import type { AppConfig, ComponentDto, GameOption } from '@/lib/types'
+import type { AppConfig, ComponentDto, GameOption, TaskOption } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { PixelPurpose } from '@/pixel/palette'
 
@@ -27,6 +27,8 @@ export function BuildForm({
   gamesFirst,
   gamesOpen,
   onGamesOpen,
+  tasks,
+  onTasks,
   loading,
   onBuild,
 }: {
@@ -46,6 +48,8 @@ export function BuildForm({
   gamesFirst: GameOption[]
   gamesOpen: boolean
   onGamesOpen: (open: boolean) => void
+  tasks: TaskOption[]
+  onTasks: (tasks: TaskOption[]) => void
   loading: boolean
   onBuild: () => void
 }) {
@@ -97,6 +101,9 @@ export function BuildForm({
         gamesFirst={gamesFirst}
         gamesOpen={gamesOpen}
         onGamesOpen={onGamesOpen}
+        allTasks={config?.tasks ?? []}
+        tasks={tasks}
+        onTasks={onTasks}
       />
       <p role="status" className="text-[13px] text-bad not-empty:mt-1">
         {error}

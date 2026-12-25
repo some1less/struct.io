@@ -7,7 +7,8 @@ import type { RecommendationResult, SlotRecommendation } from './types'
 
 describe('explainPart', () => {
   function explain(category: SlotCategory, slots: SlotRecommendation[], extra: Partial<RecommendationResult> = {}) {
-    const r = buildResult(slots, extra)
+    // Without a card slot or a failed one, the answer means a build that needs no card.
+    const r = buildResult(slots, { failedSlots: [{ category: 'Gpu', reason: '', blockedByIds: [] }], ...extra })
     const rows = buildRows(r)
     return explainPart(filledRow(rows, category)!, rows, r, readBottleneck(r, 0.15, ['Gaming']))
   }
@@ -17,6 +18,14 @@ describe('explainPart', () => {
     expect(explain('Gpu', [partSlot('Gpu', {}, { isPinned: true })])).toBe('You chose this card. The rest is built around it.')
     expect(explain('Cpu', [partSlot('Cpu', {}, { isPinned: true })])).toBe('You chose this processor.')
     expect(explain('Psu', [partSlot('Psu', {}, { isPinned: true })])).toBe('You chose this power supply.')
+  })
+
+  it('says why the build has no card, also for a pinned processor', () => {
+    const text = 'It has its own graphics, so the build needs no graphics card.'
+    const rest = [partSlot('Motherboard'), partSlot('Ram')]
+    const noCard = { purpose: 'Work', failedSlots: [] }
+    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 }), ...rest], noCard)).toBe(text)
+    expect(explain('Cpu', [partSlot('Cpu', {}, { isPinned: true }), ...rest], noCard)).toBe(text)
   })
 
   it('power supply: any size that is enough', () => {
@@ -37,9 +46,15 @@ describe('explainPart', () => {
     )
   })
 
-  it.each(['Gaming', 'Office'])('best processor for %s is judged by the single-thread score', (purpose) => {
-    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })], { purpose })).toBe(
+  it('best processor for Gaming is judged by the single-thread score', () => {
+    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })])).toBe(
       'Highest PassMark single-thread score (weighted by core count) of 12 processors that fit this build.',
+    )
+  })
+
+  it('names no thread score with tasks picked, because the tasks differ in it', () => {
+    expect(explain('Cpu', [partSlot('Cpu', {}, { overallCount: 12 })], { purpose: 'Work', tasks: ['office'] })).toBe(
+      'Highest PassMark score of 12 processors that fit this build.',
     )
   })
 

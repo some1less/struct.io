@@ -2,9 +2,10 @@ import type { GameOption } from './types'
 
 export const fits = (game: GameOption, budget: number) => game.minBudget <= budget
 
-export function toggleGame(picked: GameOption[], game: GameOption): GameOption[] {
-  const rest = picked.filter((g) => g.id !== game.id)
-  return rest.length < picked.length ? rest : [...picked, game]
+// A game or a work task.
+export function togglePick<T extends GameOption>(picked: T[], option: T): T[] {
+  const rest = picked.filter((p) => p.id !== option.id)
+  return rest.length < picked.length ? rest : [...picked, option]
 }
 
 // The closed list: the games in `first`, then the others, both in the order of `all` (popularity).

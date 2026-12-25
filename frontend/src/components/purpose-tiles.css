@@ -147,6 +147,18 @@
     background: currentColor;
   }
 
+  /* The second line wraps under the name, past the checkbox and the gap. */
+  .game-row-noted {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 0 0 4px;
+  }
+
+  .game-note {
+    flex-basis: 100%;
+    padding-left: 21px;
+  }
+
   .game-row:disabled {
     opacity: 0.75;
     font-weight: 400;
@@ -189,7 +201,7 @@
     column-gap: 28px;
   }
 
-  /* Work is chosen: the games are plain names. */
+  /* The other purpose is chosen: the rows are plain text. */
   .px-tile:not([data-active='true']) .game-row {
     opacity: 1;
     font-weight: 400;
@@ -203,5 +215,9 @@
 
   .px-tile:not([data-active='true']) .game-more {
     font-weight: 400;
+  }
+
+  .px-tile:not([data-active='true']) .game-note {
+    padding-left: 0;
   }
 }

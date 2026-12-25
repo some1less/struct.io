@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byBudget, closedRows, toggleGame } from './games'
+import { byBudget, closedRows, togglePick } from './games'
 
 const game = (id: string, minBudget = 3000) => ({ id, name: `Game ${id}`, minBudget })
 const ids = (games: { id: string }[]) => games.map((g) => g.id)
@@ -28,10 +28,10 @@ describe('byBudget', () => {
   })
 })
 
-describe('toggleGame', () => {
+describe('togglePick', () => {
   it('adds a game and takes it out again, by id', () => {
-    const one = toggleGame([], game('a'))
+    const one = togglePick([], game('a'))
     expect(ids(one)).toEqual(['a'])
-    expect(toggleGame(one, game('a'))).toEqual([])
+    expect(togglePick(one, game('a'))).toEqual([])
   })
 })

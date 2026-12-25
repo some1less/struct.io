@@ -1,4 +1,4 @@
-import type { BuildRow, SlotCategory } from '@/lib/build'
+import { filledRow, type BuildRow, type SlotCategory } from '@/lib/build'
 import { categoryLabel, formatPln } from '@/lib/format'
 import { PixelIcon } from '@/pixel/pixel-icon'
 
@@ -13,6 +13,20 @@ export function PartList({
 }) {
   return (
     <div className="border-r border-line">
+      {!rows.some((row) => row.category === 'Gpu') && (
+        <div className="flex min-h-[67px] items-center gap-3.5 border-b border-line py-2.5 pr-[18px] pl-6 text-faint">
+          <span className="grid h-[46px] w-[52px] flex-none place-items-center rounded-lg bg-surface-2 text-[#b5bac6]">
+            <PixelIcon name="Gpu" className="h-6 w-auto max-w-[38px]" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs">Graphics card</span>
+            <span className="block leading-[1.3]">
+              Not needed{filledRow(rows, 'Cpu') && '. The processor has its own graphics'}
+            </span>
+          </span>
+          <span aria-hidden="true">—</span>
+        </div>
+      )}
       {rows.map((row) => {
         const on = row.category === selected
         const filled = 'top' in row ? row : null

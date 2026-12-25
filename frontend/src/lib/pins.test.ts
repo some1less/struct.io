@@ -155,4 +155,14 @@ describe('refreshPins', () => {
   it('drops a pin whose id is gone or now names another part', async () => {
     expect(await refreshPins([part(2, 'Gpu', 'B'), part(9, 'Ram', 'R')], fetchPart)).toEqual([])
   })
+
+  it('drops the missing part and keeps the rest at the new price', async () => {
+    expect(await refreshPins([part(1, 'Cpu', 'A'), part(9, 'Ram', 'R')], fetchPart)).toEqual([catalog.get(1)])
+  })
+
+  it('keeps the pins when the API fails', async () => {
+    const saved = [part(1, 'Cpu', 'A'), part(9, 'Ram', 'R')]
+    const down = (id: number) => (id === 1 ? fetchPart(id) : Promise.reject(new Error('down')))
+    expect(await refreshPins(saved, down)).toBe(saved)
+  })
 })
