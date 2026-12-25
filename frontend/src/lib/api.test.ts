@@ -11,6 +11,8 @@ const partial: RecommendationResult = {
   slots: [],
   failedSlots: [{ category: 'Case', reason: 'No compatible case within budget' }],
   power: null,
+  games: [],
+  unmetGames: [],
 }
 
 function respond(status: number, body: unknown) {
@@ -22,19 +24,19 @@ afterEach(() => vi.unstubAllGlobals())
 describe('getRecommendation', () => {
   it('returns the partial build on 422', async () => {
     respond(422, partial)
-    await expect(getRecommendation({ budget: 3000, purpose: 'Gaming', pinnedComponentIds: [] })).resolves.toEqual(partial)
+    await expect(getRecommendation({ budget: 3000, purpose: 'Gaming', pinnedComponentIds: [], games: [] })).resolves.toEqual(partial)
   })
 
   it('throws the API message on other errors', async () => {
     respond(400, { message: 'Budget is too low.' })
-    await expect(getRecommendation({ budget: 100, purpose: 'Gaming', pinnedComponentIds: [] })).rejects.toThrow(
+    await expect(getRecommendation({ budget: 100, purpose: 'Gaming', pinnedComponentIds: [], games: [] })).rejects.toThrow(
       'Budget is too low.',
     )
   })
 })
 
 describe('getRecommendation errors', () => {
-  const ask = () => getRecommendation({ budget: 3000, purpose: 'Gaming', pinnedComponentIds: [] }).catch((e: unknown) => e)
+  const ask = () => getRecommendation({ budget: 3000, purpose: 'Gaming', pinnedComponentIds: [], games: [] }).catch((e: unknown) => e)
 
   it('rejects the request for a 4xx with a message', async () => {
     respond(400, { message: 'These parts do not fit.' })

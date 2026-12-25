@@ -1,0 +1,207 @@
+/* The two tiles as doors: every layer stays in the page, only sizes, places and opacity change. */
+@layer components {
+  .doors {
+    --door: 0.46s cubic-bezier(0.32, 0.72, 0, 1);
+    display: grid;
+    grid-template-columns: 285px 285px;
+    gap: 12px;
+    height: 308px;
+    transition: grid-template-columns var(--door), height var(--door);
+  }
+
+  .doors[data-open='true'] {
+    grid-template-columns: 514px 56px;
+  }
+
+  .doors > .px-tile {
+    min-width: 0;
+  }
+
+  .door-icon {
+    transform-origin: 0 0;
+    transition: transform var(--door);
+  }
+
+  .door-title {
+    transition: transform var(--door) 0.05s, translate 0.3s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s;
+  }
+
+  .doors[data-open='true'] .px-tile-gaming .door-title {
+    transform: translateX(73px);
+    translate: 0 -47px;
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1), translate var(--door) 0.05s;
+  }
+
+  .doors[data-open='true'] .px-tile-work .door-icon {
+    transform: translate(-6px, 0) scale(0.61);
+  }
+
+  .doors[data-open='true'] .px-tile-work .door-title,
+  .doors[data-open='true'] .px-sign-work {
+    opacity: 0;
+  }
+
+  .door-vertical {
+    position: absolute;
+    top: 52px;
+    left: 16px;
+    writing-mode: vertical-rl;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  .doors[data-open='true'] .door-vertical {
+    opacity: 1;
+    transition: opacity 0.25s 0.15s;
+  }
+
+  /* A hidden layer also loses its visibility, so page search does not find the rows twice. */
+  .door-done {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s, visibility 0s 0.15s;
+  }
+
+  .doors[data-open='true'] .door-done {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s 0.15s;
+  }
+
+  /* Only the rows take clicks; the rest of the tile still chooses the purpose. */
+  .door-layer {
+    position: absolute;
+    left: 18px;
+    line-height: 21px;
+    pointer-events: none;
+  }
+
+  /* The reduced-motion rule times every property: WebKit would show a hidden row for a frame. */
+  .door-layer * {
+    transition-property: none;
+  }
+
+  .door-few {
+    top: 106px;
+    width: 249px;
+    transition: opacity 0.16s, transform var(--door);
+  }
+
+  .door-all {
+    top: 70px;
+    width: 478px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity 0.16s, transform var(--door), visibility 0s 0.16s;
+  }
+
+  .doors[data-open='true'] .door-few {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-14px);
+    transition: opacity 0.16s, transform var(--door), visibility 0s 0.16s;
+  }
+
+  .doors[data-open='true'] .door-all {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.28s 0.1s, transform var(--door);
+  }
+
+  .game-row,
+  .game-more {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 0;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .game-row {
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  .game-row::before,
+  .game-more::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+
+  .game-row::before {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
+  .game-row[aria-pressed='true']::before {
+    background: currentColor;
+  }
+
+  .game-row:disabled {
+    opacity: 0.75;
+    font-weight: 400;
+    cursor: default;
+  }
+
+  .game-more {
+    margin-top: 10px;
+    font-weight: 600;
+  }
+
+  /* A "+" with 2px lines. */
+  .game-more::before {
+    background:
+      linear-gradient(currentColor, currentColor) 50% / 12px 2px no-repeat,
+      linear-gradient(currentColor, currentColor) 50% / 2px 12px no-repeat;
+  }
+
+  .game-grid {
+    display: grid;
+    font-size: 13px;
+    line-height: 19.5px;
+  }
+
+  .game-grid > .game-row {
+    padding: 3px 0;
+    gap: 8px;
+  }
+
+  /* Read down the columns. */
+  .game-near {
+    grid-auto-flow: column;
+    justify-content: space-between;
+    column-gap: 16px;
+  }
+
+  .game-far {
+    grid-auto-flow: column;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+
+  /* Work is chosen: the games are plain names. */
+  .px-tile:not([data-active='true']) .game-row {
+    opacity: 1;
+    font-weight: 400;
+  }
+
+  .px-tile:not([data-active='true']) .game-row::before,
+  .px-tile:not([data-active='true']) .game-row small,
+  .px-tile:not([data-active='true']) .game-more::before {
+    display: none;
+  }
+
+  .px-tile:not([data-active='true']) .game-more {
+    font-weight: 400;
+  }
+}

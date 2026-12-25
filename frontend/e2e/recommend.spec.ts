@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { formatPln } from '../src/lib/format'
-import type { ComponentDto, RecommendationResult } from '../src/lib/types'
+import type { AppConfig, ComponentDto, GameOption, RecommendationResult } from '../src/lib/types'
 
 const API_BASE = process.env.VITE_API_BASE ?? 'http://localhost:8080'
 const RECOMMEND = '**/api/algorithms/recommend'
@@ -140,7 +140,8 @@ test('an empty, too low or too high budget sends nothing', async ({ page, reques
     await expect(page.getByText(message)).toBeVisible()
     await expect(buildButton(page)).toBeDisabled()
     await budgetField(page).press('Enter')
-    await buildButton(page).click({ force: true })
+    // Not a forced click: in WebKit it lands while the page scrolls back to the caret.
+    await buildButton(page).dispatchEvent('click')
   }
   expect(sent).toBe(0)
 })
@@ -207,7 +208,7 @@ test('server failure: "Try again" works and keeps the budget and the parts', asy
   await page.unroute(RECOMMEND)
   const { sent } = await send(page, 'Try again')
 
-  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id] })
+  expect(sent).toEqual({ budget: 12000, purpose: 'Gaming', pinnedComponentIds: [part.id], games: [] })
   await expect(page.getByRole('button', { name: ROW })).toHaveCount(8)
   await expect(budgetField(page)).toHaveValue('12 000')
   await page.getByRole('button', { name: /^My parts/ }).click()
@@ -284,4 +285,157 @@ test('partial build: the empty slot says why in plain words', async ({ page }) =
   await page.getByRole('button', { name: 'Change the budget' }).click()
   await expect(budgetField(page)).toBeFocused()
   await expect(budgetField(page)).toBeInViewport()
+})
+
+const gameRow = (page: Page, game: GameOption) => page.getByRole('button', { name: game.name })
+const allGames = (page: Page) => page.getByRole('button', { name: /^All \d+ games/ })
+const doneButton = (page: Page) => page.getByRole('button', { name: 'Done', exact: true })
+
+async function gamesOf(request: APIRequestContext) {
+  const config: AppConfig = await (await request.get(`${API_BASE}/api/config`)).json()
+  return config.games
+}
+
+/** Adds a game no budget of these tests reaches. */
+async function withDearGame(page: Page) {
+  const dear: GameOption = { id: 'test-game', name: 'Test Game', minBudget: 20000 }
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch()
+    const config: AppConfig = await response.json()
+    await route.fulfill({ response, json: { ...config, games: [...config.games, dear] } })
+  })
+  return dear
+}
+
+test('a picked game is sent and counted; Work sends none', async ({ page, request }) => {
+  const [game] = await gamesOf(request)
+  await open(page)
+
+  await gameRow(page, game).click()
+  await expect(gameRow(page, game)).toHaveAttribute('aria-pressed', 'true')
+  const gaming = await send(page)
+  expect(gaming.sent.games).toEqual([game.id])
+  await expect(page.locator('.status-strip')).toContainText('1 game picked')
+
+  await tile(page, 'Work').click()
+  const work = await send(page)
+  expect(work.sent.games).toEqual([])
+})
+
+test('a picked game leads the closed list once the list closes', async ({ page, request }) => {
+  const games = await gamesOf(request)
+  const last = games.at(-1)!
+  await open(page)
+  const closed = page.locator('.door-few .game-row')
+  await expect(closed.first()).toHaveText(games[0].name)
+
+  await allGames(page).click()
+  await page.getByRole('group', { name: 'Games' }).getByRole('button', { name: last.name }).click()
+  await doneButton(page).click()
+
+  await expect(closed.first()).toHaveText(last.name)
+})
+
+test('games by keyboard: Enter opens on Done, Space picks, Escape returns', async ({ page, request }) => {
+  const [game] = await gamesOf(request)
+  await open(page)
+
+  await allGames(page).press('Enter')
+  await expect(doneButton(page)).toBeFocused()
+  const listed = page.getByRole('group', { name: 'Games' }).getByRole('button', { name: game.name })
+  await listed.press('Space')
+  await expect(listed).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(allGames(page)).toBeFocused()
+  await expect(allGames(page)).toHaveText(/· 1 picked$/)
+  await expect(allGames(page)).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('the games list closes on a click on a control and on Tab out, not on the page', async ({ page }) => {
+  await open(page)
+  const list = page.getByRole('group', { name: 'Games' })
+  const openList = async () => {
+    await allGames(page).click()
+    await expect(list).toBeVisible()
+  }
+
+  await openList()
+  await page.mouse.click(20, 500)
+  await expect(list).toBeVisible()
+
+  await page.getByRole('slider', { name: 'Budget slider' }).click()
+  await expect(list).toBeHidden()
+
+  await openList()
+  await budgetField(page).click()
+  await expect(list).toBeHidden()
+  await expect(budgetField(page)).toBeFocused()
+
+  await openList()
+  await page.getByRole('button', { name: /^My parts/ }).click()
+  await expect(list).toBeHidden()
+  await expect(page.getByRole('button', { name: /^My parts/ })).toHaveAttribute('aria-expanded', 'true')
+
+  await openList()
+  await expect(page.getByRole('button', { name: /^My parts/ })).toHaveAttribute('aria-expanded', 'false')
+  await list.getByRole('button').last().focus()
+  await page.keyboard.press('Tab')
+  await expect(tile(page, 'Work')).toBeFocused()
+  await expect(list).toBeHidden()
+})
+
+test('a pick above the budget is kept, shown unchecked and not sent', async ({ page }) => {
+  const dear = await withDearGame(page)
+  await open(page)
+  await budgetField(page).fill('22000')
+  await gameRow(page, dear).click()
+  await expect(gameRow(page, dear)).toHaveAttribute('aria-pressed', 'true')
+
+  await budgetField(page).fill('12000')
+  await expect(gameRow(page, dear)).toBeDisabled()
+  await expect(gameRow(page, dear)).toHaveAttribute('aria-pressed', 'false')
+  await expect(gameRow(page, dear)).toContainText(`from ${formatPln(20000)}`)
+  await expect(allGames(page)).not.toHaveText(/picked/)
+  const { sent } = await send(page)
+  expect(sent.games).toEqual([])
+
+  await budgetField(page).fill('22000')
+  await expect(gameRow(page, dear)).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Undo restores the picked games and hides itself', async ({ page, request }) => {
+  const [game] = await gamesOf(request)
+  await open(page)
+  await gameRow(page, game).click()
+  await send(page)
+
+  await gameRow(page, game).click()
+  await expect(page.getByText('Games changed.')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+
+  await expect(gameRow(page, game)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+})
+
+test('unmet games: the header names them and the strip counts them', async ({ page, request }) => {
+  const [game] = await gamesOf(request)
+  await open(page)
+  await alter(page, (r) => (r.unmetGames = [game.id]))
+
+  await send(page)
+
+  await expect(page.getByText(`Complete gaming build, but below the minimum of ${game.name}.`)).toBeVisible()
+  await expect(page.locator('.status-strip')).toContainText('Below the minimum of 1 game')
+})
+
+test('a refusal without parts offers the budget', async ({ page }) => {
+  await open(page)
+  await page.route(RECOMMEND, (route) => route.fulfill({ status: 400, json: { message: 'Test refusal.' } }))
+
+  await buildButton(page).click()
+
+  await expect(page.getByRole('heading', { name: 'We cannot build this' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Test refusal.')
+  await page.getByRole('button', { name: 'Change the budget' }).click()
+  await expect(budgetField(page)).toBeFocused()
 })

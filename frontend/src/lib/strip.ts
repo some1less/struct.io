@@ -12,7 +12,12 @@ export function stripFor(
   const filled = rows.filter((r) => 'top' in r)
   const partial = filled.length < rows.length
   const status = reading?.status
-  const weak = status === 'cpu-bound' ? 'processor' : status === 'gpu-bound' ? 'graphics card' : null
+  const weaker = status === 'cpu-bound' ? 'processor' : status === 'gpu-bound' ? 'graphics card' : null
+  // A gap made for picked games is no fault: name the stronger part and do not warn.
+  const weak = reading?.forGames ? null : weaker
+  const unmet = partial ? 0 : result.unmetGames.length
+  const picked = result.games.length
+  const gameWord = (n: number) => `${n} game${n > 1 ? 's' : ''}`
 
   const items = [
     { text: `${result.purpose} build`, warn: false },
@@ -21,12 +26,20 @@ export function stripFor(
       : { text: `Complete: all ${rows.length} parts fit`, warn: false },
   ]
   if (status && !partial) {
-    const text = weak ? `Not balanced: weak ${weak}` : status === 'unknown' ? 'Balance unknown' : 'Balanced'
+    const text = weak
+      ? `Not balanced: weak ${weak}`
+      : weaker
+        ? `Stronger ${weaker === 'processor' ? 'graphics card' : 'processor'}`
+        : status === 'unknown'
+          ? 'Balance unknown'
+          : 'Balanced'
     items.push({ text, warn: weak !== null })
   }
+  if (unmet) items.push({ text: `Below the minimum of ${gameWord(unmet)}`, warn: true })
+  if (picked) items.push({ text: `${gameWord(picked)} picked`, warn: false })
   const pinned = filled.filter((r) => r.slot.isPinned).length
   if (pinned) items.push({ text: `${pinned} of your parts used`, warn: false })
 
-  const tone = partial ? 'bad' : weak ? 'warn' : status === 'unknown' ? 'unknown' : 'good'
+  const tone = partial ? 'bad' : weak || unmet ? 'warn' : status === 'unknown' ? 'unknown' : 'good'
   return { tone, items }
 }

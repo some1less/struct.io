@@ -28,6 +28,7 @@ export function BuildResult({
   const reading = readBottleneck(result, config.bottleneckThreshold, config.bottleneckPurposes)
   const missing = rows.flatMap((row) => ('top' in row ? [] : [`no ${categoryLabel(row.category).toLowerCase()}`]))
   const partial = missing.length > 0
+  const unmet = result.unmetGames.map((id) => config.games.find((g) => g.id === id)?.name ?? id)
 
   return (
     <ResultCard style={purposeStyle(purpose)}>
@@ -38,10 +39,15 @@ export function BuildResult({
             {formatPln(Math.max(0, result.totalBudget - result.actualTotalPrice))} left from {formatPln(result.totalBudget)}
           </span>
         </div>
-        <p role="status" className={`max-w-[48ch] text-right text-balance ${partial ? 'font-medium text-bad' : 'text-muted'}`}>
+        <p
+          role="status"
+          className={`max-w-[48ch] text-right text-balance ${partial ? 'font-medium text-bad' : unmet.length ? 'font-medium text-warn' : 'text-muted'}`}
+        >
           {partial
             ? `${rows.length - missing.length} of ${rows.length} parts. There is ${listWords(missing)}.`
-            : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
+            : unmet.length
+              ? `Complete ${result.purpose.toLowerCase()} build, but below the minimum of ${unmet.length > 2 ? `${unmet.length} of your games` : listWords(unmet)}.`
+              : `Complete ${result.purpose.toLowerCase()} build. All eight parts fit together.`}
         </p>
       </div>
       <StatusStrip {...stripFor(result, rows, reading)} />

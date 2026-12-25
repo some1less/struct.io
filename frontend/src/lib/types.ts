@@ -8,12 +8,21 @@ export interface AppConfig {
   purposes: Purpose[]
   bottleneckThreshold: number
   bottleneckPurposes: Purpose[]
+  /** In order of popularity. */
+  games: GameOption[]
+}
+
+export interface GameOption {
+  id: string
+  name: string
+  minBudget: number
 }
 
 export interface RecommendationRequest {
   budget: number
   purpose: Purpose
   pinnedComponentIds: number[]
+  games: string[]
 }
 
 export interface ComponentDto {
@@ -55,5 +64,7 @@ export interface RecommendationResult {
   message: string
   slots: SlotRecommendation[]
   failedSlots: FailedSlot[]
+  games: string[]
+  unmetGames: string[]
   power: { psuWatts: number; requiredWatts: number } | null
 }

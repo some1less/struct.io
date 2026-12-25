@@ -57,13 +57,14 @@ export function BalancePanel({ reading, threshold }: { reading: BottleneckReadin
         <div className="pt-2 pb-1">
           <p className="rounded-[10px] bg-[#f3f4f7] px-3.5 py-2.5 text-[13px]">
             PassMark tests give each part 0 to 100 points. 100 is a top model. For the processor, the speed of one core counts, and very
-            few cores lower the points. A difference of up to {Math.round(threshold * 100)} points is balanced. If it is more, the part
-            with fewer points is too weak.{scores}
+            few cores lower the points. A difference of up to {Math.round(threshold * 100)} points is balanced.
+            {!reading.forGames && ' If it is more, the part with fewer points is too weak.'}
+            {scores}
           </p>
         </div>
       </Reveal>
-      <p className={`mt-0.5 text-muted ${verdict ? 'mb-3' : ''}`}>{verdict?.text ?? unknown}</p>
-      {verdict && (
+      <p className={`mt-0.5 text-muted ${verdict?.cell != null ? 'mb-3' : ''}`}>{verdict?.text ?? unknown}</p>
+      {verdict && verdict.cell !== null && (
         <>
           <div aria-hidden="true" className="grid h-5 grid-cols-[repeat(33,1fr)] items-center gap-0.5">
             {Array.from({ length: 33 }, (_, i) =>
