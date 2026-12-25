@@ -125,7 +125,7 @@ public class RecommendationEngine : IRecommendationEngine
         var causes = pinned.Where(p => Blocks([p])).ToList();
         if (causes.Count == 0) causes = pinned;
         failed.BlockedByIds = causes.Select(p => p.Id).ToArray();
-        failed.Reason = $"No {failed.Category} in the catalog fits {string.Join(" and ", causes.Select(p => p.Name))}.";
+        failed.Reason = $"No {failed.Category} we can recommend fits {string.Join(" and ", causes.Select(p => p.Name))}.";
     }
 
     // Swaps only this slot in the final build. Only parts scored the same way as the chosen one are compared;

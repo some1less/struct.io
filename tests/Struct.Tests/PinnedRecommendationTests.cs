@@ -171,7 +171,7 @@ public class PinnedRecommendationTests
         var result = await Recommend(catalog, 12000, Gpu, 9);
 
         var board = result.FailedSlots.Single(f => f.Category == "Motherboard");
-        Assert.Equal("No Motherboard in the catalog fits Lone CPU.", board.Reason);
+        Assert.Equal("No Motherboard we can recommend fits Lone CPU.", board.Reason);
         Assert.Equal([9], board.BlockedByIds);
     }
 
@@ -185,8 +185,23 @@ public class PinnedRecommendationTests
         var result = await Recommend(catalog, 12000, Gpu, 7);
 
         var failed = Assert.Single(result.FailedSlots);
-        Assert.Equal("No Case in the catalog fits NVIDIA RTX 4070 and Thermalright Peerless Assassin.", failed.Reason);
+        Assert.Equal("No Case we can recommend fits NVIDIA RTX 4070 and Thermalright Peerless Assassin.", failed.Reason);
         Assert.Equal([Gpu, 7], failed.BlockedByIds);
+    }
+
+    [Fact]
+    public async Task SlotWhoseOnlyFittingPartAFloorHides_DoesNotSpeakAboutTheCatalog()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Motherboard, "DDR4 board").Price(500).Spec("Socket", "AM5").Spec("RamType", "DDR4"));
+        catalog.Add(ComponentBuilder.New(Category.Ram, "8GB DDR4 kit").Price(200)
+            .Spec("Type", "DDR4").Spec("Capacity", "8").Spec("Modules", "2"));
+
+        var result = await Recommend(catalog, 12000, 9);
+
+        var ram = result.FailedSlots.Single(f => f.Category == "Ram");
+        Assert.Equal("No Ram we can recommend fits DDR4 board.", ram.Reason);
+        Assert.Equal([9], ram.BlockedByIds);
     }
 
     [Fact]
