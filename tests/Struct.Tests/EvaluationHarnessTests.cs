@@ -10,14 +10,14 @@ namespace Struct.Tests;
 public class EvaluationHarnessTests
 {
     private static EvaluationHarness Harness(List<Component> catalog) =>
-        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks(), TestConfig.Scoring);
+        new(catalog, TestConfig.Recommendation, TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver, new TestBenchmarks(), TestConfig.Scoring, TestConfig.Tasks);
 
     [Fact]
     public void Grid_RunsEverySolverPerPurpose_AgainstTheExactOptimum()
     {
         var rows = Harness(CatalogFactory.UpgradableCatalog()).Grid([9000m]).ToList();
 
-        Assert.Equal(12, rows.Count);
+        Assert.Equal(8, rows.Count);
         Assert.All(rows, r => Assert.True(r.CpuScore > 0 && r.GpuScore != null));
         var gaming = rows.Where(r => r.Purpose == Purpose.Gaming).ToDictionary(r => r.Solver);
         Assert.Equal(100, gaming["exact"].PctOfOptimal!.Value, precision: 9);
@@ -57,7 +57,7 @@ public class EvaluationHarnessTests
     public void Grid_ExactPastItsTimeLimit_LeavesTheReferenceUnproven()
     {
         var harness = new EvaluationHarness(CatalogFactory.UpgradableCatalog(), TestConfig.Recommendation,
-            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks(), TestConfig.Scoring);
+            TestConfig.Objective, TestConfig.Compatibility, TestConfig.ExactSolver with { TimeLimit = TimeSpan.Zero }, new TestBenchmarks(), TestConfig.Scoring, TestConfig.Tasks);
 
         var rows = harness.Grid([9000m]).ToList();
 
@@ -73,10 +73,10 @@ public class EvaluationHarnessTests
         var topK = harness.TopKSweep([9000m]).ToList();
         var lambda = harness.LambdaSweep([9000m]).ToList();
 
-        Assert.Equal(EvaluationHarness.TopKs.Length * 3, topK.Count);
+        Assert.Equal(EvaluationHarness.TopKs.Length * 2, topK.Count);
         Assert.All(topK, r => Assert.Equal("exact", r.Solver));
         Assert.Equal(EvaluationHarness.TopKs, topK.Where(r => r.Purpose == Purpose.Gaming).Select(r => r.TopK!.Value));
-        Assert.Equal(EvaluationHarness.Lambdas.Length * 3 * 4, lambda.Count);
+        Assert.Equal(EvaluationHarness.Lambdas.Length * 2 * 4, lambda.Count);
         Assert.Equal(EvaluationHarness.Lambdas, lambda.Select(r => r.Lambda).Distinct());
     }
 
@@ -98,7 +98,7 @@ public class EvaluationHarnessTests
 
         var live = harness.Grid([5000m, 9000m, 12000m]).Where(r => r.Solver == "multistart").ToList();
 
-        Assert.Equal(3 * 3, live.Count);
+        Assert.Equal(2 * 3, live.Count);
         Assert.All(live, r => Assert.True(r.Complete, $"{r.Purpose} @ {r.Budget}: {r.Filled} slots"));
     }
 
@@ -138,5 +138,21 @@ public class EvaluationHarnessTests
         foreach (var file in new[] { "grid.csv", "topk.csv", "lambda.csv" })
             Assert.Equal(EvaluationRow.Header, File.ReadLines(Path.Combine(dir, file)).First());
         Assert.Equal(Finding.Header, File.ReadLines(Path.Combine(dir, "sanity.csv")).First());
+        Assert.Equal("task," + EvaluationRow.Header, File.ReadLines(Path.Combine(dir, "tasks.csv")).First());
+    }
+
+    [Fact]
+    public void TaskGrid_StepsFromEachTasksMinimumBudget()
+    {
+        // 4900 without a card, 6100 with the cheap one.
+        var rows = Harness(CatalogFactory.UpgradableCatalog()).TaskGrid(maxBudget: 6600).ToList();
+
+        Assert.Equal(
+            [("office", 4900m), ("office", 5400m), ("office", 5900m), ("office", 6400m),
+             ("programming", 4900m), ("programming", 5400m), ("programming", 5900m), ("programming", 6400m),
+             ("photo-video", 6100m), ("photo-video", 6600m), ("3d", 6100m), ("3d", 6600m)],
+            rows.Where(r => r.Row.Solver == "multistart").Select(r => (r.Task, r.Row.Budget)));
+        Assert.Equal(4 * 12, rows.Count);
+        Assert.All(rows.Where(r => r.Row.Solver == "multistart"), r => Assert.True(r.Row.Complete, $"{r.Task} @ {r.Row.Budget}"));
     }
 }
