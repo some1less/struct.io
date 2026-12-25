@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
+using Struct.API.Controllers;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
+using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
 using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.BLL.Core.Scoring;
@@ -206,5 +209,32 @@ public class WorkTaskTests
         Assert.Equal([("office", 4400m), ("programming", 4400m), ("photo-video", 7000m)],
             budgets.Tasks.Select(t => (t.Id, t.MinBudget)));
         Assert.Equal(["3d"], leftOut);
+    }
+
+    [Fact]
+    public async Task Config_ListsTheTasks()
+    {
+        var (budgets, _) = await Budgets(CatalogFactory.FullCoherentCatalog());
+
+        var response = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, new GameBudgets(), budgets).Get();
+
+        var json = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(response).Value, JsonSerializerOptions.Web);
+        Assert.Contains("\"purposes\":[\"Gaming\",\"Work\"]", json);
+        Assert.Contains("\"tasks\":[{\"id\":\"office\",\"name\":\"Office\",\"minBudget\":4700}", json);
+    }
+
+    [Theory]
+    [InlineData("office", Purpose.Gaming, 12000, "only for the Work purpose")]
+    [InlineData("nope", Purpose.Work, 12000, "Unknown task 'nope'")]
+    [InlineData("3d", Purpose.Work, 7000, "3D and rendering needs a budget of at least 7")]
+    public async Task Recommend_RejectsTasksItCannotServe(string id, Purpose purpose, int budget, string message)
+    {
+        var (budgets, _) = await Budgets(CatalogFactory.FullCoherentCatalog());
+        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, new GameBudgets(), budgets);
+
+        var response = await controller.Recommend(new RecommendationRequest { Budget = budget, Purpose = purpose, Tasks = [id] });
+
+        var body = Assert.IsType<BadRequestObjectResult>(response).Value!;
+        Assert.Contains(message, (string)body.GetType().GetProperty("Message")!.GetValue(body)!);
     }
 }

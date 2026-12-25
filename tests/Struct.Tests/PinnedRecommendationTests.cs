@@ -4,6 +4,7 @@ using Struct.BLL.Core;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.DAL.Models;
 using Struct.Tests.TestSupport;
 
@@ -164,7 +165,7 @@ public class PinnedRecommendationTests
 public class PinnedRecommendationControllerTests
 {
     private static AlgorithmsController Controller() => new(
-        Engines.Recommendation(CatalogFactory.FullCoherentCatalog()), null!, null!, TestConfig.Recommendation, new GameBudgets());
+        Engines.Recommendation(CatalogFactory.FullCoherentCatalog()), null!, null!, TestConfig.Recommendation, new GameBudgets(), new TaskBudgets());
 
     [Fact]
     public async Task InvalidPins_Answer400WithTheMessage()

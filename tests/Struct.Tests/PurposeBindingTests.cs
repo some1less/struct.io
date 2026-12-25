@@ -12,7 +12,6 @@ public class PurposeBindingTests
     [Theory]
     [InlineData("\"Gaming\"", Purpose.Gaming)]
     [InlineData("\"work\"", Purpose.Work)]
-    [InlineData("\"Office\"", Purpose.Office)]
     public void KnownPurpose_Binds_CaseInsensitively(string purpose, Purpose expected) =>
         Assert.Equal(expected, Deserialize($"{{\"budget\":6000,\"purpose\":{purpose}}}").Purpose);
 
@@ -27,6 +26,7 @@ public class PurposeBindingTests
 
     [Theory]
     [InlineData("\"banana\"")]
+    [InlineData("\"Office\"")]
     [InlineData("\"Hybrid\"")]
     [InlineData("\"Gaming, Work\"")]
     [InlineData("1")]
