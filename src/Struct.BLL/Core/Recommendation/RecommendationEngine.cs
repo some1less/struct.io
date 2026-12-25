@@ -30,11 +30,12 @@ public class RecommendationEngine : IRecommendationEngine
         _settings = settings;
     }
 
-    public async Task<RecommendationResult> GenerateRecommendationAsync(RecommendationRequest request)
-    {
-        var purpose = request.Purpose;
-        var profile = _settings.Profiles[purpose];
+    public Task<RecommendationResult> GenerateRecommendationAsync(RecommendationRequest request) =>
+        BuildAsync(request, request.Purpose, _settings.Profiles[request.Purpose]);
 
+    /// <summary>The same build, with the scoring purpose and the profile given by the caller.</summary>
+    public async Task<RecommendationResult> BuildAsync(RecommendationRequest request, Purpose purpose, PurposeProfile profile)
+    {
         var candidates = new Dictionary<Category, IReadOnlyList<Component>>();
         foreach (var category in profile.Sequence)
         {

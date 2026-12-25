@@ -7,6 +7,7 @@ using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Games;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.DTOs;
@@ -318,7 +319,7 @@ public class GameSteeringTests
         var repository = new StubComponentRepository(CatalogFactory.FullCoherentCatalog());
         var (budgets, _) = await Budgets(repository, Games(Benchmarks, "g,G,1,,,,,,"));
 
-        var response = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, budgets).Get();
+        var response = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, budgets, new TaskBudgets()).Get();
 
         var body = Assert.IsType<OkObjectResult>(response).Value!;
         var games = (IReadOnlyList<GameBudget>)body.GetType().GetProperty("Games")!.GetValue(body)!;
@@ -333,7 +334,7 @@ public class GameSteeringTests
     {
         var repository = new StubComponentRepository(CatalogFactory.FullCoherentCatalog());
         var (budgets, _) = await Budgets(repository, Games(Benchmarks, "g,G,1,,,,,,"));
-        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, budgets);
+        var controller = new AlgorithmsController(null!, null!, null!, TestConfig.Recommendation, budgets, new TaskBudgets());
 
         var response = await controller.Recommend(new RecommendationRequest { Budget = budget, Purpose = purpose, Games = [id] });
 

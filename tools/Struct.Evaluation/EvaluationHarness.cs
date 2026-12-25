@@ -3,6 +3,7 @@ using Struct.BLL.Core;
 using Struct.BLL.Core.Compatibility;
 using Struct.BLL.Core.Recommendation;
 using Struct.BLL.Core.Recommendation.Models;
+using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.BLL.Core.Scoring;
 using Struct.BLL.Core.Specs;
 using Struct.BLL.Core.Scoring.Benchmarks;
@@ -14,12 +15,13 @@ namespace Struct.Evaluation;
 /// Runs greedy, greedy + local search, multi-start over it and exact (over all candidates) on budget × purpose scenarios and reports
 /// each build against the best one found; plus TopK and λ sweeps. Exact starts from the multi-start build, so the best
 /// is the exact build; it is a proven optimum only when exact finished within its time limit (ref_proven).
+/// The scenarios are the offered purposes; the work tasks have their own table.
 /// </summary>
 public sealed class EvaluationHarness
 {
     public const int AllCandidates = int.MaxValue;
     public static readonly decimal[] Budgets = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
-    // 3000…25000 zł in 125 zł steps: 177 budgets × 3 purposes = 531 cells, and every design budget is one of them.
+    // 3000…25000 zł in 125 zł steps: 177 budgets × 2 purposes = 354 cells, and every design budget is one of them.
     public static readonly decimal[] GridBudgets = Enumerable.Range(0, 177).Select(k => 3000m + 125 * k).ToArray();
     public static readonly int[] TopKs = [10, 20, 40, AllCandidates];
     public static readonly double[] Lambdas = [0, 0.25, 0.5, 1.0];
@@ -31,11 +33,13 @@ public sealed class EvaluationHarness
     private readonly IBenchmarkProvider _benchmarks;
     // One cache for the objective and every solver, so all of them see identical scores.
     private readonly CachingScorer _scorer;
+    private readonly TaskSettings _tasks;
 
     public EvaluationHarness(IReadOnlyList<Component> catalog, RecommendationSettings recommendation,
         ObjectiveSettings objective, CompatibilitySettings compatibility, ExactSolverSettings exact,
-        IBenchmarkProvider benchmarks, ScoringSettings scoring)
+        IBenchmarkProvider benchmarks, ScoringSettings scoring, TaskSettings tasks)
     {
+        _tasks = tasks;
         _scorer = new(new PerformanceScorer(benchmarks, scoring));
         _benchmarks = benchmarks;
         Catalog = catalog;
@@ -48,12 +52,12 @@ public sealed class EvaluationHarness
     public IReadOnlyList<Component> Catalog { get; }
 
     public IEnumerable<EvaluationRow> Grid(IEnumerable<decimal> budgets) =>
-        Scenarios(budgets).SelectMany(s => CompareSolvers(s.Budget, s.Purpose, _objective).Rows);
+        Scenarios(budgets).SelectMany(s => CompareSolvers(Problem(s.Budget, s.Purpose), _objective).Rows);
 
     public IEnumerable<EvaluationRow> LambdaSweep(IEnumerable<decimal> budgets) =>
         from s in Scenarios(budgets)
         from lambda in Lambdas
-        from row in CompareSolvers(s.Budget, s.Purpose, _objective with { BottleneckWeight = lambda }).Rows
+        from row in CompareSolvers(Problem(s.Budget, s.Purpose), _objective with { BottleneckWeight = lambda }).Rows
         select row;
 
     public IEnumerable<EvaluationRow> TopKSweep(IEnumerable<decimal> budgets)
@@ -68,16 +72,35 @@ public sealed class EvaluationHarness
         }
     }
 
+    /// <summary>Every task at its minimum budget and then on the multiples of 500 zł; a task no build satisfies has no rows.</summary>
+    public IEnumerable<(string Task, EvaluationRow Row)> TaskGrid(decimal maxBudget = 25000)
+    {
+        foreach (var task in _tasks.All)
+        {
+            var (purpose, profile) = TaskProfile.Compose(_recommendation, [task], []);
+            var candidates = Candidates(profile);
+            if (CheapestBuild.MinBudget(candidates, profile, _compatibility, _recommendation) is not { } min) continue;
+            for (var budget = min; budget <= maxBudget; budget = Math.Floor(budget / 500) * 500 + 500)
+                foreach (var row in CompareSolvers(new BuildProblem(candidates, profile, purpose, budget), _objective).Rows)
+                    yield return (task.Id, row);
+        }
+    }
+
     /// <summary>Writes every CSV and returns the grid and sanity results, so callers need not parse them back.</summary>
     public (IReadOnlyList<EvaluationRow> Grid, SanityResult Sanity) WriteAll(string outputDir)
     {
         WarmUp();
         Directory.CreateDirectory(outputDir);
-        var cells = Scenarios(GridBudgets).Select(s => CompareSolvers(s.Budget, s.Purpose, _objective)).ToList();
+        var cells = Scenarios(GridBudgets).Select(s => CompareSolvers(Problem(s.Budget, s.Purpose), _objective)).ToList();
         var grid = cells.SelectMany(c => c.Rows).ToList();
         Write(Path.Combine(outputDir, "grid.csv"), grid);
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
+        var tasksPath = Path.Combine(outputDir, "tasks.csv");
+        // Plain Work at the same budgets, to compare each task with.
+        var work = grid.Where(r => r.Purpose == Purpose.Work && r.Budget % 500 == 0).Select(r => (Task: "work", Row: r));
+        File.WriteAllLines(tasksPath, TaskGrid().Concat(work).Select(t => $"{t.Task},{t.Row.ToCsv()}").Prepend("task," + EvaluationRow.Header));
+        Console.WriteLine($"wrote {tasksPath}");
         var sanity = Sanity(cells);
         var sanityPath = Path.Combine(outputDir, "sanity.csv");
         File.WriteAllLines(sanityPath, sanity.Findings.Select(f => f.ToCsv()).Prepend(Finding.Header));
@@ -87,7 +110,7 @@ public sealed class EvaluationHarness
     }
 
     public SanityResult Sanity(IEnumerable<decimal> budgets) =>
-        Sanity(Scenarios(budgets).Select(s => CompareSolvers(s.Budget, s.Purpose, _objective)).ToList());
+        Sanity(Scenarios(budgets).Select(s => CompareSolvers(Problem(s.Budget, s.Purpose), _objective)).ToList());
 
     private SanityResult Sanity(IReadOnlyList<Cell> cells)
     {
@@ -95,7 +118,7 @@ public sealed class EvaluationHarness
             .Select(c => SpecReader.GetNumber(c.TechnicalSpecs, Spec.Wattage, 0)).Where(w => w > 0).ToList();
         var findings = new List<Finding>();
         int checkedBuilds = 0, unproven = 0;
-        foreach (var purpose in Enum.GetValues<Purpose>())
+        foreach (var purpose in Purposes.Offered)
             foreach (var solverName in Plausibility.Solvers)
             {
                 var solved = cells.Where(c => c.Problem.Purpose == purpose)
@@ -121,7 +144,7 @@ public sealed class EvaluationHarness
     // JIT and the score cache, once, so each measured run is the search alone.
     private void WarmUp()
     {
-        foreach (var purpose in Enum.GetValues<Purpose>())
+        foreach (var purpose in Purposes.Offered)
             foreach (var solver in Solvers(new BuildObjective(_scorer, _objective), TopKs[0]))
                 solver.Solve(Problem(Budgets[0], purpose));
     }
@@ -133,12 +156,11 @@ public sealed class EvaluationHarness
     }
 
     private static IEnumerable<(decimal Budget, Purpose Purpose)> Scenarios(IEnumerable<decimal> budgets) =>
-        from budget in budgets from purpose in Enum.GetValues<Purpose>() select (budget, purpose);
+        from budget in budgets from purpose in Purposes.Offered select (budget, purpose);
 
-    private Cell CompareSolvers(decimal budget, Purpose purpose, ObjectiveSettings settings)
+    private Cell CompareSolvers(BuildProblem problem, ObjectiveSettings settings)
     {
         var objective = new BuildObjective(_scorer, settings);
-        var problem = Problem(budget, purpose);
         var runs = Solvers(objective, AllCandidates)
             .Select(s => Measure(s is ExactBuildSolver ? AllCandidates : null, s, problem, objective))
             .ToList();
@@ -160,10 +182,12 @@ public sealed class EvaluationHarness
     private BuildProblem Problem(decimal budget, Purpose purpose)
     {
         var profile = _recommendation.Profiles[purpose];
-        var candidates = profile.Sequence.ToDictionary(c => c,
-            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.IsCandidate(p, profile.Floors, _benchmarks)).ToList());
-        return new BuildProblem(candidates, profile, purpose, budget);
+        return new BuildProblem(Candidates(profile), profile, purpose, budget);
     }
+
+    private Dictionary<Category, IReadOnlyList<Component>> Candidates(PurposeProfile profile) =>
+        profile.Sequence.ToDictionary(c => c,
+            c => (IReadOnlyList<Component>)Catalog.Where(p => p.Category == c && PartFloors.IsCandidate(p, profile.Floors, _benchmarks)).ToList());
 
     private static Run Measure(int? topK, IBuildSolver solver, BuildProblem problem, BuildObjective objective)
     {

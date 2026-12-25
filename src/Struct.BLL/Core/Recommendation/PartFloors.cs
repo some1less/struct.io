@@ -17,6 +17,8 @@ public static class PartFloors
     // A missing or unparseable spec fails: a floor guarantees a minimum, unlike compatibility's silent pass.
     public static bool Passes(Component part, PartFloorSettings floors) => part.Category switch
     {
+        Category.Cpu => Number(part, Spec.Cores) >= floors.MinCpuCores && (!floors.RequireCpuGraphics || CpuGraphics.Has(part)),
+        Category.Gpu => Number(part, Spec.Vram) >= floors.MinGpuVramGb,
         Category.Ssd => Number(part, Spec.Capacity) >= floors.MinSsdCapacityGb,
         Category.Ram => Number(part, Spec.Capacity) >= floors.MinRamCapacityGb && Number(part, Spec.Modules) >= floors.MinRamModules,
         Category.Psu => floors.MinPsuEfficiency is not { } min || EfficiencyRank(SpecReader.GetString(part.TechnicalSpecs, Spec.Efficiency)) >= (int)min,

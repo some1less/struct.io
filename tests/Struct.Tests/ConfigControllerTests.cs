@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Struct.API.Controllers;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Recommendation.Games;
+using Struct.BLL.Core.Recommendation.Tasks;
 using Struct.Tests.TestSupport;
 
 namespace Struct.Tests;
@@ -17,12 +18,13 @@ public class ConfigControllerTests
     [Fact]
     public void Config_ListsThePurposesTheBottleneckPenaltyAppliesTo()
     {
-        var shipped = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, new GameBudgets()).Get();
+        var shipped = new ConfigController(TestConfig.Recommendation, TestConfig.Objective, new GameBudgets(), new TaskBudgets()).Get();
         var everywhere = new ConfigController(TestConfig.Recommendation,
-            TestConfig.Objective with { BottleneckPurposes = null }, new GameBudgets()).Get();
+            TestConfig.Objective with { BottleneckPurposes = null }, new GameBudgets(), new TaskBudgets()).Get();
 
         Assert.Equal(new[] { Purpose.Gaming }, Read(shipped, "BottleneckPurposes"));
-        Assert.Equal(Enum.GetValues<Purpose>(), Read(everywhere, "BottleneckPurposes"));
+        Assert.Equal(new[] { Purpose.Gaming, Purpose.Work }, Read(everywhere, "BottleneckPurposes"));
+        Assert.Equal(new[] { Purpose.Gaming, Purpose.Work }, Read(shipped, "Purposes"));
         Assert.Equal(TestConfig.Objective.BottleneckThreshold, Read(shipped, "BottleneckThreshold"));
     }
 }

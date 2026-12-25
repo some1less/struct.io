@@ -15,7 +15,6 @@ public sealed class CpuScorer(IBenchmarkProvider benchmarks, ScoringSettings set
     public double Score(Component component, Purpose purpose)
     {
         if (purpose == Purpose.Work) return benchmarks.Ratio(component, BenchmarkMetric.CpuMultiThread) ?? 0;
-        // shortcut: Office reuses the Gaming rules until issue #34 removes it
         double cores = SpecReader.GetNumber(component.TechnicalSpecs, Spec.Cores, 0);
         double factor = cores <= 0 ? 1 : Math.Min(1, cores / settings.GamingFullCreditCores);
         return (benchmarks.Ratio(component, BenchmarkMetric.CpuSingleThread) ?? 0) * factor;
