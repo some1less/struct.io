@@ -16,4 +16,8 @@ public class RecommendationResult
 
     /// <summary>Picked games whose minimum requirements the shown build misses.</summary>
     public string[] UnmetGames { get; set; } = [];
+    public string[] Tasks { get; set; } = [];
+
+    /// <summary>Picked tasks whose minimums a pinned part misses.</summary>
+    public string[] UnmetTasks { get; set; } = [];
 }
