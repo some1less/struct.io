@@ -76,6 +76,18 @@ public class WorkTaskTests
     }
 
     [Fact]
+    public void AnOfficeTaskWithMinimums_GetsThem()
+    {
+        var office = TestConfig.Tasks.Get("office") with { NeedsGpu = true, MinCpuCores = 12, MinRamGb = 32 };
+
+        var (_, profile) = TaskProfile.Compose(TestConfig.Recommendation, [office], []);
+
+        Assert.Equal((12.0, 32.0), (profile.Floors.MinCpuCores, profile.Floors.MinRamCapacityGb));
+        Assert.Contains(Category.Gpu, profile.Sequence);
+        Assert.False(profile.Floors.RequireCpuGraphics);
+    }
+
+    [Fact]
     public void SeveralTasks_TakeTheMeanWeight_AndTheStrictestMinimums()
     {
         var (_, profile) = Compose(["programming", "3d"]);

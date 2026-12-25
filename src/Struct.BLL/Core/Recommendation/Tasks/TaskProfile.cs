@@ -13,6 +13,7 @@ public static class TaskProfile
         // Office adds nothing to a Work task.
         var work = tasks.Where(t => t.ScoredAs == Purpose.Work).ToList();
         var purpose = work.Count > 0 ? Purpose.Work : Purpose.Office;
+        var picked = work.Count > 0 ? work : tasks;
         var profile = settings.Profiles[purpose];
 
         var sequence = profile.Sequence;
@@ -24,9 +25,9 @@ public static class TaskProfile
             weights[Category.Gpu] = gpu;
         }
 
-        var floors = work.Aggregate(profile.Floors, (raised, task) => task.Raise(raised));
+        var floors = picked.Aggregate(profile.Floors, (raised, task) => task.Raise(raised));
 
-        var needsCard = work.Any(t => t.NeedsGpu)
+        var needsCard = picked.Any(t => t.NeedsGpu)
                         || pinned.Any(p => p.Category == Category.Gpu || (p.Category == Category.Cpu && !CpuGraphics.Has(p)));
         if (!needsCard)
         {
