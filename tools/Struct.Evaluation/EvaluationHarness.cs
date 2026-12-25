@@ -72,7 +72,7 @@ public sealed class EvaluationHarness
         }
     }
 
-    /// <summary>Every task × budgets in 500 zł steps from its minimum budget; a task no build satisfies has no rows.</summary>
+    /// <summary>Every task at its minimum budget and then on the multiples of 500 zł; a task no build satisfies has no rows.</summary>
     public IEnumerable<(string Task, EvaluationRow Row)> TaskGrid(decimal maxBudget = 25000)
     {
         foreach (var task in _tasks.All)
@@ -80,7 +80,7 @@ public sealed class EvaluationHarness
             var (purpose, profile) = TaskProfile.Compose(_recommendation, [task], []);
             var candidates = Candidates(profile);
             if (CheapestBuild.MinBudget(candidates, profile, _compatibility, _recommendation) is not { } min) continue;
-            for (var budget = min; budget <= maxBudget; budget += 500)
+            for (var budget = min; budget <= maxBudget; budget = Math.Floor(budget / 500) * 500 + 500)
                 foreach (var row in CompareSolvers(new BuildProblem(candidates, profile, purpose, budget), _objective).Rows)
                     yield return (task.Id, row);
         }
@@ -97,7 +97,9 @@ public sealed class EvaluationHarness
         Write(Path.Combine(outputDir, "topk.csv"), TopKSweep(Budgets));
         Write(Path.Combine(outputDir, "lambda.csv"), LambdaSweep(Budgets));
         var tasksPath = Path.Combine(outputDir, "tasks.csv");
-        File.WriteAllLines(tasksPath, TaskGrid().Select(t => $"{t.Task},{t.Row.ToCsv()}").Prepend("task," + EvaluationRow.Header));
+        // Plain Work at the same budgets, to compare each task with.
+        var work = grid.Where(r => r.Purpose == Purpose.Work && r.Budget % 500 == 0).Select(r => (Task: "work", Row: r));
+        File.WriteAllLines(tasksPath, TaskGrid().Concat(work).Select(t => $"{t.Task},{t.Row.ToCsv()}").Prepend("task," + EvaluationRow.Header));
         Console.WriteLine($"wrote {tasksPath}");
         var sanity = Sanity(cells);
         var sanityPath = Path.Combine(outputDir, "sanity.csv");

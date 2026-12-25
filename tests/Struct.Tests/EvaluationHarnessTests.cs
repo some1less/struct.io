@@ -1,3 +1,4 @@
+using System.Globalization;
 using Struct.BLL.Core;
 using Struct.BLL.Core.Scoring.Benchmarks;
 using Struct.BLL.Core.Specs;
@@ -139,20 +140,26 @@ public class EvaluationHarnessTests
             Assert.Equal(EvaluationRow.Header, File.ReadLines(Path.Combine(dir, file)).First());
         Assert.Equal(Finding.Header, File.ReadLines(Path.Combine(dir, "sanity.csv")).First());
         Assert.Equal("task," + EvaluationRow.Header, File.ReadLines(Path.Combine(dir, "tasks.csv")).First());
+        // Plain Work at the multiples of 500, the grid's own rows, to compare each task with.
+        var work = File.ReadLines(Path.Combine(dir, "grid.csv")).Skip(1).Select(l => l.Split(','))
+            .Where(f => f[1] == "Work" && decimal.Parse(f[0], CultureInfo.InvariantCulture) % 500 == 0)
+            .Select(f => "work," + string.Join(',', f)).ToList();
+        Assert.Equal(45 * 4, work.Count);
+        Assert.Equal(work, File.ReadLines(Path.Combine(dir, "tasks.csv")).Where(l => l.StartsWith("work,", StringComparison.Ordinal)));
     }
 
     [Fact]
-    public void TaskGrid_StepsFromEachTasksMinimumBudget()
+    public void TaskGrid_StartsAtEachTasksMinimumBudget_ThenStepsOnMultiplesOf500()
     {
         // 4900 without a card, 6100 with the cheap one.
         var rows = Harness(CatalogFactory.UpgradableCatalog()).TaskGrid(maxBudget: 6600).ToList();
 
         Assert.Equal(
-            [("office", 4900m), ("office", 5400m), ("office", 5900m), ("office", 6400m),
-             ("programming", 4900m), ("programming", 5400m), ("programming", 5900m), ("programming", 6400m),
-             ("photo-video", 6100m), ("photo-video", 6600m), ("3d", 6100m), ("3d", 6600m)],
+            [("office", 4900m), ("office", 5000m), ("office", 5500m), ("office", 6000m), ("office", 6500m),
+             ("programming", 4900m), ("programming", 5000m), ("programming", 5500m), ("programming", 6000m), ("programming", 6500m),
+             ("photo-video", 6100m), ("photo-video", 6500m), ("3d", 6100m), ("3d", 6500m)],
             rows.Where(r => r.Row.Solver == "multistart").Select(r => (r.Task, r.Row.Budget)));
-        Assert.Equal(4 * 12, rows.Count);
+        Assert.Equal(4 * 14, rows.Count);
         Assert.All(rows.Where(r => r.Row.Solver == "multistart"), r => Assert.True(r.Row.Complete, $"{r.Task} @ {r.Row.Budget}"));
     }
 }
