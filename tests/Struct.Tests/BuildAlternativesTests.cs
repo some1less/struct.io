@@ -129,6 +129,35 @@ public class BuildAlternativesTests
         Assert.Contains(slots["Gpu"].Parts, r => r.ComponentId == Named(build, "NVIDIA RTX 4070").Id);
     }
 
+    [Theory]
+    [InlineData(10, 2350, true)]   // 9.6 % cheaper, 8.8 % fewer points
+    [InlineData(10, 2400, false)]  // 7.7 % cheaper, 8.8 % fewer points
+    [InlineData(16, 2500, true)]   // cheaper and better
+    [InlineData(14, 5500, true)]   // 19.6 % of the price per extra point
+    [InlineData(14, 5700, false)]  // 20.9 %
+    [InlineData(16, 8268, true)]   // exactly a fifth per extra point
+    public async Task Nearest_AreWorthTheirPrice(int vram, decimal price, bool offered)
+    {
+        var build = CatalogFactory.FullCoherentCatalog(); // 12 GB at 2600, shown as 70.7 points
+        var card = Gpu("other card", vram, price);
+
+        var slots = await Ask([.. build, card], build);
+
+        Assert.Equal(offered ? Ids(card) : [], slots["Gpu"].NearestIds);
+    }
+
+    [Fact]
+    public async Task APartThatIsNotWorthIt_LeavesItsPlaceToTheNextStep()
+    {
+        var build = CatalogFactory.FullCoherentCatalog(); // 12 GB at 2600
+        var (c2, c4, c8) = (Gpu("2", 2, 500), Gpu("4", 4, 1000), Gpu("8", 8, 2550));
+        var (c13, c20, c24) = (Gpu("13", 13, 5000), Gpu("20", 20, 6000), Gpu("24", 24, 9000));
+
+        var slots = await Ask([.. build, c2, c4, c8, c13, c20, c24], build);
+
+        Assert.Equal(Ids(c2, c4, c20, c24), slots["Gpu"].NearestIds);
+    }
+
     [Fact]
     public async Task AnEmptySlot_HasTheTwoCheapestSteps_AndAddsThePriceToTheTotal()
     {

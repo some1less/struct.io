@@ -15,6 +15,9 @@ public class BuildAlternatives
 {
     private const string NoPicture = "No picture: this CPU has no graphics of its own, and the build has no graphics card.";
 
+    /// <summary>The most one extra shown point (of 100) may cost, as a share of the current part's price.</summary>
+    private const decimal MaxPricePerPoint = 0.2m;
+
     private readonly IComponentRepository _repository;
     private readonly ICompatibilityEngine _compatibility;
     private readonly IPerformanceScorer _scorer;
@@ -104,9 +107,24 @@ public class BuildAlternatives
         var steps = Steps(pool, purpose);
         if (current == null) return steps.Take(2).Select(p => p.Id).ToList();
 
-        var cheaper = steps.Where(p => p.Price < current.Price).TakeLast(2);
-        var dearer = steps.Where(p => p.Price >= current.Price && Measure(p, purpose) > Measure(current, purpose)).Take(2);
+        var worth = steps.Where(p => IsWorthIt(p, current, purpose)).ToList();
+        var cheaper = worth.Where(p => p.Price < current.Price).TakeLast(2);
+        var dearer = worth.Where(p => p.Price >= current.Price && Measure(p, purpose) > Measure(current, purpose)).Take(2);
         return cheaper.Concat(dearer).Select(p => p.Id).ToList();
+    }
+
+    /// <summary>
+    /// A cheaper part gives at least as many points per złoty as the current one; a dearer one stays within
+    /// <see cref="MaxPricePerPoint"/>. Not for a PSU, which has no score.
+    /// </summary>
+    private bool IsWorthIt(Component part, Component current, Purpose purpose)
+    {
+        if (part.Category == Category.Psu) return true;
+        // decimal, so that an exact tie is not lost to binary rounding
+        var (points, nowPoints) = ((decimal)Shown(part, purpose) * 100, (decimal)Shown(current, purpose) * 100);
+        return part.Price < current.Price
+            ? points * current.Price >= nowPoints * part.Price
+            : part.Price - current.Price <= MaxPricePerPoint * current.Price * (points - nowPoints);
     }
 
     /// <summary>The parts that measure more than every cheaper one, so equal parts appear once, as the cheapest.</summary>
