@@ -3,7 +3,7 @@ using Struct.BLL.Core.Scoring;
 
 namespace Struct.BLL.Core.Recommendation.Models;
 
-/// <param name="NearestIds">Up to two cheaper, then up to two dearer steps, cheapest first.</param>
+/// <param name="NearestIds">Up to two cheaper, then up to two dearer steps that are worth their price, cheapest first.</param>
 /// <param name="Parts">Every priced part of the slot, the current one included, cheapest first.</param>
 public record SlotAlternatives(string Category, IReadOnlyList<int> NearestIds, IReadOnlyList<PartAlternative> Parts);
 
