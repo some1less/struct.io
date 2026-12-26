@@ -126,6 +126,24 @@ public class GameSteeringTests
     }
 
     [Fact]
+    public async Task PinAndTooSmallABudget_MinBudgetPaysForTheGamesMinimumsToo()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog(); // 7250 zł, the 12 GB card at 2600
+        catalog.Add(Gpu("16GB card", 16, 5000));
+        var engine = Engine(new StubComponentRepository(catalog), Games(Benchmarks, "g,G,1,,,,16,,"), Engines.Recommendation(catalog));
+        Task<RecommendationResult> Ask(decimal budget) => engine.GenerateRecommendationAsync(
+            new RecommendationRequest { Budget = budget, Games = ["g"], PinnedComponentIds = [3] });
+
+        var partial = await Ask(3000);
+
+        Assert.False(partial.IsSuccess);
+        Assert.Equal(9700m, partial.MinBudget);
+        var complete = await Ask(9700);
+        Assert.True(complete.IsSuccess, complete.Message);
+        Assert.Empty(complete.UnmetGames);
+    }
+
+    [Fact]
     public async Task RamNeverDropsBelowTodaysBuild()
     {
         var others = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Gpu or Category.Ram)).ToList();
