@@ -35,6 +35,7 @@ public class GreedySolver : IBuildSolver
             AllocatedBudgets = problem.NominalBudgets()
         };
         var budgets = solution.AllocatedBudgets;
+        var cheapestFirst = problem.CheapestFirst();
         decimal spent = problem.Pinned.Sum(p => p.Price);
 
         for (int i = 0; i < sequence.Count; i++)
@@ -49,7 +50,7 @@ public class GreedySolver : IBuildSolver
                 .Where(c => c.Price <= maxPrice)
                 .Where(c => _compatibilityEngine.CheckCompatibility(solution.Build, c).IsCompatible)
                 .RankByScore(_scorer, problem.Purpose)
-                .FirstOrDefault(c => c.Price + Reserve(problem, solution.Build, With(solution.Build, c)) <= problem.Budget - spent);
+                .FirstOrDefault(c => c.Price + Reserve(cheapestFirst, solution.Build, With(solution.Build, c)) <= problem.Budget - spent);
 
             if (best == null)
             {
@@ -95,13 +96,13 @@ public class GreedySolver : IBuildSolver
     /// from <paramref name="before"/> leaves one of them with no compatible part.</summary>
     // shortcut: each empty slot is priced alone against the build, not against the other empty slots
     // (the cheapest board may not fit the cheapest case); the local-search repair move covers what this misses.
-    internal decimal? Reserve(BuildProblem problem, BuildContext before, BuildContext trial)
+    internal decimal? Reserve(IReadOnlyDictionary<Category, List<Component>> cheapestFirst, BuildContext before, BuildContext trial)
     {
-        Component? Cheapest(BuildContext build, Category slot) => problem.Candidates[slot].OrderBy(c => c.Price)
+        Component? Cheapest(BuildContext build, Category slot) => cheapestFirst[slot]
             .FirstOrDefault(c => _compatibilityEngine.CheckCompatibility(build, c).IsCompatible);
 
         decimal reserve = 0;
-        foreach (var slot in problem.Profile.Sequence.Where(c => trial[c] == null))
+        foreach (var slot in cheapestFirst.Keys.Where(c => trial[c] == null))
         {
             if (Cheapest(trial, slot) is { } part) reserve += part.Price;
             // A slot that had no compatible part before the step adds 0: it fails either way.

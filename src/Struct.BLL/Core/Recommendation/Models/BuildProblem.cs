@@ -17,6 +17,10 @@ public record BuildProblem(
     /// <summary>Slots greedy limits only by the remaining total, not by their slot budget.</summary>
     public IReadOnlyList<Category> UncappedSlots { get; init; } = [];
 
+    /// <summary>Each slot's candidates, cheapest first.</summary>
+    public Dictionary<Category, List<Component>> CheapestFirst() =>
+        Profile.Sequence.ToDictionary(slot => slot, slot => Candidates[slot].OrderBy(p => p.Price).ToList());
+
     public BuildContext StartBuild()
     {
         var build = new BuildContext();

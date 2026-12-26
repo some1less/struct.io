@@ -374,6 +374,34 @@ public class BuildSolverTests
     }
 
     [Fact]
+    public void LocalSearch_KeepsTheMoneyForACard_ThatFitsThePinnedPsuOnlyWithALowPowerCpu()
+    {
+        // The pinned 400 W PSU feeds the card with the 35 W CPU (371 W), not with the 65 W assumed while there is no CPU (410 W).
+        // The cheap card needs more than the PSU gives, so only the reserve knows what the card slot costs.
+        var catalog = CatalogFactory.FullCoherentCatalog().Where(c => c.Category is not (Category.Gpu or Category.Psu or Category.Ssd)).ToList();
+        catalog.Single(c => c.Category == Category.Cpu).TechnicalSpecs["TDP"] = "35";
+        catalog.Single(c => c.Category == Category.Ram).Price = 800;
+        Component psu = ComponentBuilder.New(Category.Psu, "400 W PSU").Price(450).Spec("Wattage", "400");
+        catalog.AddRange([
+            psu,
+            ComponentBuilder.New(Category.Gpu, "Card").Price(3300).Spec("TDP", "200").Spec("Length", "240"),
+            ComponentBuilder.New(Category.Gpu, "Hungry card").Price(500).Spec("TDP", "300").Spec("Length", "240"),
+            ComponentBuilder.New(Category.Ssd, "SSD 1TB").Price(1100),
+            ComponentBuilder.New(Category.Ssd, "SSD 2TB").Price(1800),
+            ComponentBuilder.New(Category.Motherboard, "Better board").Price(900)
+                .Spec("Socket", "AM5").Spec("RamType", "DDR5").Spec("FormFactor", "ATX").Spec("RamSlots", "4").Spec("MaxRam", "128")
+        ]);
+        var scores = catalog.ToDictionary(c => c.Name, _ => 0.5);
+        (scores["SSD 1TB"], scores["SSD 2TB"], scores["Better board"], scores["Card"]) = (0.2, 1.0, 1.0, 0.3);
+        var problem = Engines.Problem(catalog, 9000m) with { Pinned = [psu] };
+
+        var local = Engines.GreedyLocalSearch(new FixedScorer(scores)).Solve(problem);
+
+        Assert.Equal("Card", local.Build.Gpu?.Name);
+        Assert.Equal("SSD 1TB", local.Build[Category.Ssd]?.Name);
+    }
+
+    [Fact]
     public void LocalSearch_TakesACpuUpgrade_ThatNeedsAStrongerCooler_AsOnePairMove()
     {
         // The hot CPU does not fit the Office CPU slot budget, so greedy buys the cool one. The hot CPU alone breaks the cooler rule
