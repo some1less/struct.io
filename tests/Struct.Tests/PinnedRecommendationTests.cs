@@ -91,6 +91,17 @@ public class PinnedRecommendationTests
         Assert.Equal(5700m, partial.MinBudget);
         var complete = await Recommend(catalog, 5700, Gpu);
         Assert.True(complete.IsSuccess, complete.Message);
+        Assert.Equal(5700m, (await Recommend(catalog, 3000)).MinBudget); // the same build without a pin
+    }
+
+    // 7250 zł rounds up to 7300, above the budget: only completeness keeps the number out.
+    [Fact]
+    public async Task CompleteBuild_BelowTheNextWholeHundred_HasNoMinBudget()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 7260);
+
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Null(result.MinBudget);
     }
 
     [Fact]
