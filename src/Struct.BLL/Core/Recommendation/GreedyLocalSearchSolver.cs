@@ -29,8 +29,18 @@ public class GreedyLocalSearchSolver : IBuildSolver
         var solution = _greedy.Solve(problem);
         var build = solution.Build;
 
+        // A pin never moves, so a part that clashes with one is in no build. A power clash does not count: while there is
+        // no CPU the check assumes 65 W, more than some draw.
+        var pins = problem.StartBuild();
+        var open = problem.Pinned.Count == 0 ? problem : problem with
+        {
+            Candidates = problem.Candidates.ToDictionary(slot => slot.Key, slot => (IReadOnlyList<Component>)slot.Value
+                .Where(part => _compatibilityEngine.CheckCompatibility(pins, part).Conflicts.All(c => c.Code == ViolationCode.Power)).ToList())
+        };
+        var reserveParts = open.CheapestFirst();
+
         // (filled, objective, −cost) rises with every move and no move empties a slot ⇒ each loop terminates
-        while (BestMove(problem, build, FillMoves(problem, build), keepReserve: true) is { } fill)
+        while (BestMove(problem, build, FillMoves(open, build), reserveParts) is { } fill)
             foreach (var part in fill) build.Assign(part);
         _greedy.RightSizePsu(problem, build);
         // shortcut: at most 3 rounds, since a right-size lowers the objective and could in theory cycle with the upgrades; raise it if a run still ends with unspent money after a right-size.
@@ -45,7 +55,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         return solution;
 
         // An exchange gives up a part, so it runs only when no single move gains.
-        Component[]? NextMove() => BestMove(problem, build, SingleMoves(problem)) ?? BestMove(problem, build, ExchangeMoves(problem, build));
+        Component[]? NextMove() => BestMove(problem, build, SingleMoves(open)) ?? BestMove(problem, build, ExchangeMoves(open, build));
     }
 
     private static IEnumerable<Component[]> SingleMoves(BuildProblem problem)
@@ -102,9 +112,10 @@ public class GreedyLocalSearchSolver : IBuildSolver
             .Concat(from swap in swaps from fill in fills select new[] { swap, fill });
     }
 
-    /// <summary>The best-ranked move; with <paramref name="keepReserve"/>, the best one that leaves the cheapest compatible
+    /// <summary>The best-ranked move; with <paramref name="reserveParts"/>, the best one that leaves the cheapest compatible
     /// part of every other empty slot affordable (tested strictly, see below), if any move does.</summary>
-    private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves, bool keepReserve = false)
+    private Component[]? BestMove(BuildProblem problem, BuildContext build, IEnumerable<Component[]> moves,
+        IReadOnlyDictionary<Category, List<Component>>? reserveParts = null)
     {
         var weights = problem.Profile.Weights;
         var psuFloor = problem.PsuFloorWatts();
@@ -114,7 +125,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
         Component[]? best = null, kept = null;
         // A move must pass both tests. This cheap one is for speed and is not a lower bound of Reserve: it also prices a slot
         // that had no compatible part and keeps none, which Reserve counts as 0.
-        var cheapest = keepReserve
+        var cheapest = reserveParts != null
             ? problem.Profile.Sequence.ToDictionary(c => c, c => problem.Candidates[c].Select(p => p.Price).DefaultIfEmpty(0).Min())
             : null;
 
@@ -143,7 +154,7 @@ public class GreedyLocalSearchSolver : IBuildSolver
             if (!_compatibilityEngine.Fits(trial, move.FirstOrDefault(p => p.Category == Category.Psu) ?? move[^1], psuFloor)) continue;
 
             if (better) (bestRank, best) = (rank, move);
-            if (keep && total + extra + _greedy.Reserve(problem, build, trial) <= problem.Budget) (keptRank, kept) = (rank, move);
+            if (keep && total + extra + _greedy.Reserve(reserveParts!, build, trial) <= problem.Budget) (keptRank, kept) = (rank, move);
         }
 
         return kept ?? best;
