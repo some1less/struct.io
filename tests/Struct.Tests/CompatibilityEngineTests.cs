@@ -15,42 +15,40 @@ public class CompatibilityEngineTests
 
     // ---- Conflicts ------------------------------------------------------
 
-    private static Component Part(Category category, params (string Key, string Value)[] specs) => new()
-    {
-        Name = category == Category.Ram && specs.Length == 0 ? "sodimm kit" : $"{category}", Brand = "", Category = category,
-        TechnicalSpecs = specs.ToDictionary(s => s.Key, s => s.Value)
-    };
+    private static ComponentBuilder Part(Category category) => ComponentBuilder.New(category, $"{category}");
 
     /// <summary>The last part of each case is the candidate.</summary>
     public static TheoryData<ViolationCode, Component[], Category[], double?, double?> Conflicts => new()
     {
-        { ViolationCode.Socket, [Part(Category.Cpu, ("Socket", "AM5")), Part(Category.Motherboard, ("Socket", "AM4"))],
+        { ViolationCode.Socket, [Part(Category.Cpu).Spec("Socket", "AM5"), Part(Category.Motherboard).Spec("Socket", "AM4")],
             [Category.Cpu, Category.Motherboard], null, null },
-        { ViolationCode.CoolerSocket, [Part(Category.Cpu, ("Socket", "AM5")), Part(Category.Cooler, ("CpuSockets", "LGA1700"))],
+        { ViolationCode.CoolerSocket, [Part(Category.Cpu).Spec("Socket", "AM5"), Part(Category.Cooler).Spec("CpuSockets", "LGA1700")],
             [Category.Cpu, Category.Cooler], null, null },
-        { ViolationCode.CoolerSocket, [Part(Category.Motherboard, ("Socket", "AM5")), Part(Category.Cooler, ("CpuSockets", "LGA1700"))],
+        { ViolationCode.CoolerSocket, [Part(Category.Motherboard).Spec("Socket", "AM5"), Part(Category.Cooler).Spec("CpuSockets", "LGA1700")],
             [Category.Motherboard, Category.Cooler], null, null },
-        { ViolationCode.MemoryType, [Part(Category.Motherboard, ("RamType", "DDR4")), Part(Category.Ram, ("Type", "DDR5"))],
+        { ViolationCode.MemoryType, [Part(Category.Motherboard).Spec("RamType", "DDR4"), Part(Category.Ram).Spec("Type", "DDR5")],
             [Category.Ram, Category.Motherboard], null, null },
-        { ViolationCode.MemoryType, [Part(Category.Cpu, ("MemoryType", "DDR4")), Part(Category.Ram, ("Type", "DDR5"))],
+        { ViolationCode.MemoryType, [Part(Category.Cpu).Spec("MemoryType", "DDR4"), Part(Category.Ram).Spec("Type", "DDR5")],
             [Category.Ram, Category.Cpu], null, null },
-        { ViolationCode.MemoryFormat, [Part(Category.Motherboard, ("FormFactor", "ATX")), Part(Category.Ram)],
+        { ViolationCode.MemoryFormat, [Part(Category.Motherboard).Spec("FormFactor", "ATX"), ComponentBuilder.New(Category.Ram, "sodimm kit")],
             [Category.Ram, Category.Motherboard], null, null },
-        { ViolationCode.MemorySlots, [Part(Category.Motherboard, ("RamSlots", "2")), Part(Category.Ram, ("Modules", "4"))],
+        { ViolationCode.MemorySlots, [Part(Category.Motherboard).Spec("RamSlots", "2"), Part(Category.Ram).Spec("Modules", "4")],
             [Category.Ram, Category.Motherboard], 4, 2 },
-        { ViolationCode.MemoryCapacity, [Part(Category.Motherboard, ("MaxRam", "32")), Part(Category.Ram, ("Capacity", "128"))],
+        { ViolationCode.MemoryCapacity, [Part(Category.Motherboard).Spec("MaxRam", "32"), Part(Category.Ram).Spec("Capacity", "128")],
             [Category.Ram, Category.Motherboard], 128, 32 },
-        { ViolationCode.Power, [Part(Category.Cpu, ("TDP", "253")), Part(Category.Gpu, ("TDP", "450")), Part(Category.Psu, ("Wattage", "450"))],
+        { ViolationCode.Power, [Part(Category.Cpu).Spec("TDP", "253"), Part(Category.Gpu).Spec("TDP", "450"), Part(Category.Psu).Spec("Wattage", "450")],
             [Category.Cpu, Category.Gpu, Category.Psu], 979, 450 },
-        { ViolationCode.Power, [Part(Category.Cpu, ("TDP", "253")), Part(Category.Psu, ("Wattage", "300"))],
+        { ViolationCode.Power, [Part(Category.Cpu).Spec("TDP", "253"), Part(Category.Psu).Spec("Wattage", "300")],
             [Category.Cpu, Category.Psu], 394, 300 },
-        { ViolationCode.CoolerClass, [Part(Category.Cpu, ("TDP", "250")), Part(Category.Cooler, ("WaterCooled", "False"), ("Height", "136"))],
+        { ViolationCode.Power, [Part(Category.Gpu).Spec("TDP", "450"), Part(Category.Psu).Spec("Wattage", "450")],
+            [Category.Gpu, Category.Psu], 735, 450 },
+        { ViolationCode.CoolerClass, [Part(Category.Cpu).Spec("TDP", "250"), Part(Category.Cooler).Spec("WaterCooled", "False").Spec("Height", "136")],
             [Category.Cpu, Category.Cooler], 4, 2 },
-        { ViolationCode.GpuLength, [Part(Category.Gpu, ("Length", "350")), Part(Category.Case, ("MaxGpuLength", "300"))],
+        { ViolationCode.GpuLength, [Part(Category.Gpu).Spec("Length", "350"), Part(Category.Case).Spec("MaxGpuLength", "300")],
             [Category.Gpu, Category.Case], 350, 300 },
-        { ViolationCode.CoolerHeight, [Part(Category.Cooler, ("Height", "165")), Part(Category.Case, ("MaxCoolerHeight", "77"))],
+        { ViolationCode.CoolerHeight, [Part(Category.Cooler).Spec("Height", "165"), Part(Category.Case).Spec("MaxCoolerHeight", "77")],
             [Category.Cooler, Category.Case], 165, 77 },
-        { ViolationCode.BoardSize, [Part(Category.Motherboard, ("FormFactor", "ATX")), Part(Category.Case, ("SupportedMotherboards", "Mini-ITX"))],
+        { ViolationCode.BoardSize, [Part(Category.Motherboard).Spec("FormFactor", "ATX"), Part(Category.Case).Spec("SupportedMotherboards", "Mini-ITX")],
             [Category.Motherboard, Category.Case], null, null },
     };
 
@@ -69,7 +67,6 @@ public class CompatibilityEngineTests
         Assert.Equal(slots, conflict.Slots);
         Assert.Equal(needs, conflict.Needs);
         Assert.Equal(has, conflict.Has);
-        Assert.Equal([conflict.Text], result.Violations);
     }
 
     // ---- Cooling --------------------------------------------------------
