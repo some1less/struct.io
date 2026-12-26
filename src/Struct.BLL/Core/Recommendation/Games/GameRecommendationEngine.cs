@@ -77,12 +77,15 @@ public class GameRecommendationEngine : IRecommendationEngine
         }
 
         var steered = await Build(part => KeepsRam(part) && games.All(g => GameMinimums.Meets(part, g, _benchmarks)));
+        // The inner engine's number does not know the games; this run's does.
+        var withGames = steered.MinBudget;
         if (!steered.IsSuccess) steered = await Build(KeepsRam);
         var steeredParts = await PartsAsync(steered);
 
         var useSteered = steered.IsSuccess && (!today.IsSuccess || Better(steeredParts, todayParts, games));
         var (shown, parts) = useSteered ? (steered, steeredParts) : (today, todayParts);
 
+        if (!shown.IsSuccess) shown.MinBudget = withGames ?? shown.MinBudget;
         shown.Games = ids;
         var empty = profile.Sequence.Where(c => parts.All(p => BuildContext.SlotOf(p.Part.Category) != c)).ToList();
         var missed = Unmet(parts.Select(p => p.Part), games).ToList();

@@ -31,6 +31,8 @@ flowchart LR
 
 Endpoints: `POST /api/algorithms/recommend`, `/alternatives` (other parts for each slot of a build) and `/validate-build`. Swagger UI is at `/swagger` in Development.
 
+An incomplete `recommend` answer carries `minBudget`, the budget of the cheapest complete build around the pinned parts, when money is the reason. In `/alternatives`, each part that does not fit lists the clashing slots (`conflicts`), and each part has the watts the build would then need (`requiredWatts`).
+
 ## Data
 
 The repository has no real data:

@@ -68,12 +68,18 @@ public class BuildAlternatives
     // Assigning replaces the part in the slot, so one context of the whole build serves every slot.
     private PartAlternative Row(Component part, BuildContext build, PurposeProfile profile, Purpose purpose, decimal total)
     {
-        var violations = _compatibility.CheckCompatibility(build, part).Violations;
+        var conflicts = _compatibility.CheckCompatibility(build, part).Conflicts;
         // The profile asks for CPU graphics when the tasks need no card, the build has none and its own CPU has graphics.
         if (profile.Floors.RequireCpuGraphics && part.Category == Category.Cpu && !CpuGraphics.Has(part))
-            violations.Add(NoPicture);
+            conflicts.Add(new(ViolationCode.NoGraphics, [Category.Cpu, Category.Gpu], NoPicture));
 
-        return new PartAlternative(part.Id, violations.Count == 0, violations,
+        var trial = build.Clone();
+        trial.Assign(part);
+
+        return new PartAlternative(part.Id, conflicts.Count == 0,
+            conflicts.Select(c => c.Text).ToList(),
+            conflicts.Select(c => new PartConflict(c.Code, c.Slots.Select(s => s.ToString()).ToList(), c.Needs, c.Has)).ToList(),
+            _compatibility.Power(trial) is { } power ? Math.Ceiling(power.RequiredWatts) : null,
             Shown(part, purpose), _scorer.SourceOf(part),
             total - (build[part.Category]?.Price ?? 0) + part.Price);
     }

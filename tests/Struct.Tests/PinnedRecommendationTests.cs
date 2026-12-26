@@ -30,6 +30,78 @@ public class PinnedRecommendationTests
         Assert.Equal(2600m, gpu.AllocatedBudget);
         Assert.Equal("NVIDIA RTX 4070", gpu.Recommendations.Single().Component.Name);
         Assert.All(result.Slots.Where(s => s.Category != "Gpu"), s => Assert.False(s.IsPinned));
+        Assert.Null(result.MinBudget);
+    }
+
+    [Fact]
+    public async Task DearPin_PartialBuild_CarriesTheBudgetThatCompletesIt()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "Dear GPU").Price(9000).Spec("TDP", "200").Spec("Length", "240"));
+
+        var partial = await Recommend(catalog, 9400, 9);
+
+        Assert.False(partial.IsSuccess);
+        Assert.Equal(13700m, partial.MinBudget); // 7250 - 2600 + 9000, up to 100 zł
+        var complete = await Recommend(catalog, 13700, 9);
+        Assert.True(complete.IsSuccess, complete.Message);
+        Assert.Null(complete.MinBudget);
+        var short100 = await Recommend(catalog, 13600, 9);
+        Assert.False(short100.IsSuccess);
+        Assert.Equal(13700m, short100.MinBudget);
+    }
+
+    [Fact]
+    public async Task PinnedHdd_CountsAsTheDrive_InMinBudget()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Hdd, "Dear disk").Price(5000).Spec("Capacity", "2000"));
+
+        var result = await Recommend(catalog, 8000, 9);
+
+        Assert.Equal(11900m, result.MinBudget); // 7250 - 400 + 5000, no SSD next to the disk
+    }
+
+    [Fact]
+    public async Task PinnedCpuAndPsu_MinBudgetPaysForTheCardThePsuCanFeed()
+    {
+        var catalog = CatalogFactory.FullCoherentCatalog();
+        catalog.Add(ComponentBuilder.New(Category.Psu, "Small PSU").Price(200).Spec("Wattage", "400"));
+        catalog.Add(ComponentBuilder.New(Category.Gpu, "Small card").Price(3000).Spec("TDP", "100").Spec("Length", "200"));
+
+        var partial = await Recommend(catalog, 5000, 1, 9);
+
+        Assert.Equal(7400m, partial.MinBudget); // the dearer small card: the 200 W one is too much for 400 W
+        var complete = await Recommend(catalog, 7400, 1, 9);
+        Assert.True(complete.IsSuccess, complete.Message);
+        Assert.Equal("Small card", complete.Slots.Single(s => s.Category == "Gpu").Recommendations[0].Component.Name);
+    }
+
+    // The 200 W card and the 400 W PSU fit only with the 35 W CPU; the power check assumes 65 W while there is none.
+    [Fact]
+    public async Task PinnedGpu_MinBudgetCountsALowPowerCpu_ThatAllowsASmallerPsu()
+    {
+        var catalog = CatalogFactory.WithoutCategory(Category.Psu);
+        catalog.Add(ComponentBuilder.New(Category.Cpu, "35 W CPU").Price(500)
+            .Spec("Socket", "AM5").Spec("MemoryType", "DDR5").Spec("TDP", "35"));
+        catalog.Add(ComponentBuilder.New(Category.Psu, "Small PSU").Price(200).Spec("Wattage", "400").Spec("Efficiency", "80+ Gold"));
+
+        var partial = await Recommend(catalog, 3000, Gpu);
+
+        Assert.Equal(5700m, partial.MinBudget);
+        var complete = await Recommend(catalog, 5700, Gpu);
+        Assert.True(complete.IsSuccess, complete.Message);
+        Assert.Equal(5700m, (await Recommend(catalog, 3000)).MinBudget); // the same build without a pin
+    }
+
+    // 7250 zł rounds up to 7300, above the budget: only completeness keeps the number out.
+    [Fact]
+    public async Task CompleteBuild_BelowTheNextWholeHundred_HasNoMinBudget()
+    {
+        var result = await Recommend(CatalogFactory.FullCoherentCatalog(), 7260);
+
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Null(result.MinBudget);
     }
 
     [Fact]
@@ -57,6 +129,7 @@ public class PinnedRecommendationTests
         var ex = await Assert.ThrowsAsync<InvalidPinnedPartsException>(() =>
             Recommend(CatalogFactory.FullCoherentCatalog(), 3000, Gpu, Motherboard));
         Assert.Matches(@"Pinned parts cost [\d ]+ zł, [\d ]+ zł more than the 3 000 zł budget\.", ex.Message);
+        Assert.Equal(7300m, ex.MinBudget); // the whole build is 7250
     }
 
     [Fact]
@@ -173,6 +246,7 @@ public class PinnedRecommendationTests
         var board = result.FailedSlots.Single(f => f.Category == "Motherboard");
         Assert.Equal("No Motherboard we can recommend fits Lone CPU.", board.Reason);
         Assert.Equal([9], board.BlockedByIds);
+        Assert.Null(result.MinBudget);
     }
 
     [Fact]
@@ -233,7 +307,18 @@ public class PinnedRecommendationControllerTests
     {
         var response = await Controller().Recommend(new RecommendationRequest { Budget = 12000, PinnedComponentIds = [999] });
 
-        Assert.IsType<BadRequestObjectResult>(response);
+        var body = Assert.IsType<BadRequestObjectResult>(response).Value!;
+        Assert.Null(body.GetType().GetProperty("MinBudget")!.GetValue(body));
+    }
+
+    [Fact]
+    public async Task PinsDearerThanTheBudget_Answer400WithMinBudget()
+    {
+        var response = await Controller().Recommend(new RecommendationRequest { Budget = 3000, PinnedComponentIds = [2, 3] });
+
+        var body = Assert.IsType<BadRequestObjectResult>(response).Value!;
+        Assert.Equal(7300m, body.GetType().GetProperty("MinBudget")!.GetValue(body));
+        Assert.StartsWith("Pinned parts cost", (string)body.GetType().GetProperty("Message")!.GetValue(body)!);
     }
 
     [Fact]

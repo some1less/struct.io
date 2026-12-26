@@ -68,7 +68,7 @@ public class AlgorithmsController : ControllerBase
         }
         catch (InvalidPinnedPartsException ex)
         {
-            return BadRequest(new { ex.Message });
+            return BadRequest(new { ex.Message, ex.MinBudget });
         }
 
         if (!result.IsSuccess)

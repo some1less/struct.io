@@ -13,6 +13,62 @@ public class CompatibilityEngineTests
 {
     private readonly CompatibilityEngine _engine = new(TestConfig.Compatibility, TestConfig.Scoring);
 
+    // ---- Conflicts ------------------------------------------------------
+
+    private static ComponentBuilder Part(Category category) => ComponentBuilder.New(category, $"{category}");
+
+    /// <summary>The last part of each case is the candidate.</summary>
+    public static TheoryData<ViolationCode, Component[], Category[], double?, double?> Conflicts => new()
+    {
+        { ViolationCode.Socket, [Part(Category.Cpu).Spec("Socket", "AM5"), Part(Category.Motherboard).Spec("Socket", "AM4")],
+            [Category.Cpu, Category.Motherboard], null, null },
+        { ViolationCode.CoolerSocket, [Part(Category.Cpu).Spec("Socket", "AM5"), Part(Category.Cooler).Spec("CpuSockets", "LGA1700")],
+            [Category.Cpu, Category.Cooler], null, null },
+        { ViolationCode.CoolerSocket, [Part(Category.Motherboard).Spec("Socket", "AM5"), Part(Category.Cooler).Spec("CpuSockets", "LGA1700")],
+            [Category.Motherboard, Category.Cooler], null, null },
+        { ViolationCode.MemoryType, [Part(Category.Motherboard).Spec("RamType", "DDR4"), Part(Category.Ram).Spec("Type", "DDR5")],
+            [Category.Ram, Category.Motherboard], null, null },
+        { ViolationCode.MemoryType, [Part(Category.Cpu).Spec("MemoryType", "DDR4"), Part(Category.Ram).Spec("Type", "DDR5")],
+            [Category.Ram, Category.Cpu], null, null },
+        { ViolationCode.MemoryFormat, [Part(Category.Motherboard).Spec("FormFactor", "ATX"), ComponentBuilder.New(Category.Ram, "sodimm kit")],
+            [Category.Ram, Category.Motherboard], null, null },
+        { ViolationCode.MemorySlots, [Part(Category.Motherboard).Spec("RamSlots", "2"), Part(Category.Ram).Spec("Modules", "4")],
+            [Category.Ram, Category.Motherboard], 4, 2 },
+        { ViolationCode.MemoryCapacity, [Part(Category.Motherboard).Spec("MaxRam", "32"), Part(Category.Ram).Spec("Capacity", "128")],
+            [Category.Ram, Category.Motherboard], 128, 32 },
+        { ViolationCode.Power, [Part(Category.Cpu).Spec("TDP", "253"), Part(Category.Gpu).Spec("TDP", "450"), Part(Category.Psu).Spec("Wattage", "450")],
+            [Category.Cpu, Category.Gpu, Category.Psu], 979, 450 },
+        { ViolationCode.Power, [Part(Category.Cpu).Spec("TDP", "253"), Part(Category.Psu).Spec("Wattage", "300")],
+            [Category.Cpu, Category.Psu], 394, 300 },
+        { ViolationCode.Power, [Part(Category.Gpu).Spec("TDP", "450"), Part(Category.Psu).Spec("Wattage", "450")],
+            [Category.Gpu, Category.Psu], 735, 450 },
+        { ViolationCode.CoolerClass, [Part(Category.Cpu).Spec("TDP", "250"), Part(Category.Cooler).Spec("WaterCooled", "False").Spec("Height", "136")],
+            [Category.Cpu, Category.Cooler], 4, 2 },
+        { ViolationCode.GpuLength, [Part(Category.Gpu).Spec("Length", "350"), Part(Category.Case).Spec("MaxGpuLength", "300")],
+            [Category.Gpu, Category.Case], 350, 300 },
+        { ViolationCode.CoolerHeight, [Part(Category.Cooler).Spec("Height", "165"), Part(Category.Case).Spec("MaxCoolerHeight", "77")],
+            [Category.Cooler, Category.Case], 165, 77 },
+        { ViolationCode.BoardSize, [Part(Category.Motherboard).Spec("FormFactor", "ATX"), Part(Category.Case).Spec("SupportedMotherboards", "Mini-ITX")],
+            [Category.Motherboard, Category.Case], null, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(Conflicts))]
+    public void AViolation_CarriesItsCode_ThePartsThatDoNotGoTogether_AndTheNumbers(
+        ViolationCode code, Component[] parts, Category[] slots, double? needs, double? has)
+    {
+        var build = new BuildContext();
+        foreach (var part in parts[..^1]) build.Assign(part);
+
+        var result = _engine.CheckCompatibility(build, parts[^1]);
+
+        var conflict = Assert.Single(result.Conflicts);
+        Assert.Equal(code, conflict.Code);
+        Assert.Equal(slots, conflict.Slots);
+        Assert.Equal(needs, conflict.Needs);
+        Assert.Equal(has, conflict.Has);
+    }
+
     // ---- Cooling --------------------------------------------------------
 
     private static Component CpuWithTdp(string? tdp) =>
