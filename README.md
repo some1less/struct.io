@@ -172,6 +172,8 @@ Struct DB Schema v2.0 (since this drawing, `Component` gained `Price` and `Sourc
 
 ## Known limits
 
+The release criteria and their state are in [docs/v1.0.md](docs/v1.0.md).
+
 - No sign-in. Account, saved-build and other CRUD endpoints are open, and the stored password is a placeholder.
 - One build per request. For other parts, ask `/api/algorithms/alternatives`.
 - Prices are a snapshot from one shop (x-kom.pl). They are not updated live.
